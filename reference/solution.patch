@@ -1,0 +1,585 @@
+diff --git a/electron/main.ts b/electron/main.ts
+index 183582d..2d94c54 100644
+--- a/electron/main.ts
++++ b/electron/main.ts
+@@ -20,8 +20,9 @@ app.commandLine.appendSwitch('disable-component-update')
+ app.commandLine.appendSwitch('disable-sync')
+ 
+ let main: BrowserWindow | null = null
+ let inspector: BrowserWindow | null = null
++let quitting = false
+ let library: Session
+ 
+ function makeWindow(compact: boolean) {
+   const win = new BrowserWindow({
+@@ -38,8 +39,16 @@ function makeWindow(compact: boolean) {
+   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+   win.webContents.on('will-navigate', e => e.preventDefault())
+   win.webContents.on('will-attach-webview', e => e.preventDefault())
+   win.once('ready-to-show', () => win.show())
++  if (!compact) {
++    win.on('close', event => {
++      if (quitting || win.webContents.isCrashed()) return
++      event.preventDefault()
++      // A round trip lets the editor drain its in-flight inputs before deciding.
++      win.webContents.send('vault:closing')
++    })
++  }
+   win.on('closed', () => {
+     if (compact) inspector = null
+     else {
+       main = null
+@@ -61,11 +70,15 @@ function route(sender: Electron.WebContents, command: Command): Reply {
+     if (transition === 'preview') {
+       if (inspector) { inspector.show(); inspector.focus() }
+       else inspector = makeWindow(true)
+     }
++    if (transition === 'exit') {
++      quitting = true
++      setImmediate(() => main?.close())
++    }
+     const view = library.view()
+-    if (command.type === 'select' && other && !other.isDestroyed()) {
+-      other.webContents.send('vault:selection', view)
++    if (command.type !== 'get' && other && !other.isDestroyed()) {
++      other.webContents.send('vault:view', view)
+     }
+     return { ok: true, view }
+   } catch (error) {
+     const message = error instanceof Error && !('code' in error) ? error.message : '操作失败，请检查笔记库读写权限。'
+diff --git a/electron/preload.ts b/electron/preload.ts
+index dae64ce..40e775a 100644
+--- a/electron/preload.ts
++++ b/electron/preload.ts
+@@ -5,10 +5,15 @@ import type { Bridge, Command, View } from '../shared/protocol'
+ const bridge: Bridge = {
+   request: (command: Command) => ipcRenderer.invoke('vault:command', command),
+   subscribe(accept) {
+     const receive = (_event: unknown, view: View) => accept(view)
+-    ipcRenderer.on('vault:selection', receive)
+-    return () => { ipcRenderer.removeListener('vault:selection', receive) }
++    ipcRenderer.on('vault:view', receive)
++    return () => { ipcRenderer.removeListener('vault:view', receive) }
++  },
++  onClosing(accept) {
++    const receive = () => accept()
++    ipcRenderer.on('vault:closing', receive)
++    return () => { ipcRenderer.removeListener('vault:closing', receive) }
+   },
+ }
+ 
+ contextBridge.exposeInMainWorld('vault', bridge)
+diff --git a/electron/session.ts b/electron/session.ts
+index a43d150..48af50d 100644
+--- a/electron/session.ts
++++ b/electron/session.ts
+@@ -1,6 +1,6 @@
+ import type { Command, View } from '../shared/protocol'
+-import { AtomicVault, newId, Profile } from './storage/atomic_fs'
++import { AtomicVault, newId, Profile, type Recovery } from './storage/atomic_fs'
+ import { changeTag } from './storage/markdown'
+ import { NoteIndex } from './storage/note_index'
+ 
+ interface BufferEntry {
+@@ -16,20 +16,26 @@ export class Session {
+   private active = ''
+   private query = ''
+   private filter = ''
+   private pending = new Map<string, BufferEntry>()
++  private recovery?: Recovery
++  private retained = new Set<string>()
++  private closing = false
+ 
+   constructor(private profile: Profile) {
+     this.open(profile.lastLibrary())
+   }
+ 
+   private open(name: string) {
+     const storage = this.profile.open(name)
+     const index = new NoteIndex(storage.scan())
++    const recovery = storage.drafts()
+     this.profile.remember(name)
+     this.storage = storage
+     this.library = name
+     this.index = index
++    this.recovery = recovery
++    this.retained.clear()
+     this.active = index.first
+     this.query = this.filter = ''
+   }
+ 
+@@ -38,27 +44,80 @@ export class Session {
+       revision: ++this.revision, library: this.library, libraries: this.profile.libraries(),
+       total: this.index.size, tags: this.index.tags, filter: this.filter, query: this.query,
+       note: this.active ? this.index.describe(this.active, this.pending.get(this.active)?.body) : null,
+       results: this.index.search(this.query, this.filter), dirty: [...this.pending.keys()],
++      closing: this.closing, recovery: this.recovery?.items.map(item => item.id) ?? [],
+     }
+   }
+ 
++  private journal(ids: Iterable<string>) {
++    this.storage.persist({
++      active: this.active,
++      items: Array.from(ids, id => ({
++        id, body: this.pending.get(id)!.body, base: this.index.get(id).body,
++      })),
++    })
++  }
++
++  private release(id: string) {
++    this.pending.delete(id)
++    if (this.retained.delete(id)) this.journal(this.retained)
++  }
++
+   private save(id: string, ticket?: number) {
+-    const draft = ticket === undefined
+-      ? this.pending.get(id)
+-      : [...this.pending.values()].find(value => value.ticket === ticket)
+-    if (!draft) return
++    const draft = this.pending.get(id)
++    if (!draft || (ticket !== undefined && ticket !== draft.ticket)) return
+     this.storage.write(id, draft.body)
+     this.index.put(id, draft.body)
+-    this.pending.delete(id)
++    this.release(id)
+   }
+ 
+   private flush() {
+     for (const id of this.pending.keys()) this.save(id)
+   }
+ 
+-  apply(action: Command): 'preview' | 'view' {
++  private restore() {
++    if (!this.recovery) return
++    for (const draft of this.recovery.items) {
++      if (this.index.get(draft.id).body !== draft.base) {
++        throw new Error('原笔记已在磁盘上更改。为免覆盖，已保留恢复文件。')
++      }
++    }
++    for (const draft of this.recovery.items) {
++      this.pending.set(draft.id, { body: draft.body, ticket: 0 })
++      this.retained.add(draft.id)
++    }
++    this.active = this.pending.has(this.recovery.active) ? this.recovery.active : this.recovery.items[0].id
++    this.recovery = undefined
++  }
++
++  // File operations are synchronous. IPC callbacks run to completion in one
++  // event-loop turn, including publication of the corresponding view.
++  apply(action: Command): 'exit' | 'preview' | 'view' {
+     if (action.type === 'get') return 'view'
++    if (action.type === 'close') {
++      if (!this.pending.size) return 'exit'
++      this.closing = true
++      return 'view'
++    }
++    if (this.closing) {
++      if (action.type === 'resume') this.closing = false
++      if (action.type === 'exit') {
++        if (action.mode === 'save') this.flush()
++        else if (action.mode === 'keep') this.journal(this.pending.keys())
++        else throw new Error('请选择保存方式。')
++        return 'exit'
++      }
++      return 'view'
++    }
++    if (this.recovery) {
++      if (action.type === 'restore') this.restore()
++      if (action.type === 'discard') {
++        this.storage.persist({ active: '', items: [] })
++        this.recovery = undefined
++      }
++      return 'view'
++    }
+     switch (action.type) {
+       case 'preview': return 'preview'
+       case 'open':
+         this.flush()
+@@ -92,9 +151,9 @@ export class Session {
+         const saved = this.index.get(action.id)
+         if (typeof action.body !== 'string' || !Number.isSafeInteger(action.ticket)) {
+           throw new Error('无法识别笔记内容。')
+         }
+-        if (saved.body === action.body) this.pending.delete(action.id)
++        if (saved.body === action.body) this.release(action.id)
+         else this.pending.set(action.id, { body: action.body, ticket: action.ticket })
+         break
+       }
+       case 'save':
+@@ -104,9 +163,9 @@ export class Session {
+         const current = this.pending.get(action.id)?.body ?? this.index.get(action.id).body
+         const body = changeTag(current, action.tag, action.add)
+         this.storage.write(action.id, body)
+         this.index.put(action.id, body)
+-        this.pending.delete(action.id)
++        this.release(action.id)
+         if (!this.index.tags.some(t => t.label === this.filter)) this.filter = ''
+         break
+       }
+       case 'search': this.query = action.value.slice(0, 256); break
+diff --git a/electron/storage/atomic_fs.ts b/electron/storage/atomic_fs.ts
+index e020d92..a80fd75 100644
+--- a/electron/storage/atomic_fs.ts
++++ b/electron/storage/atomic_fs.ts
+@@ -4,8 +4,23 @@ import {
+ } from 'node:fs'
+ import { dirname, join } from 'node:path'
+ import { randomUUID } from 'node:crypto'
+ 
++export interface Draft {
++  id: string
++  body: string
++  base: string
++}
++export interface Recovery {
++  active: string
++  items: Draft[]
++}
++interface Move {
++  from: string
++  to: string
++  files: [string, string][]
++}
++
+ function segment(name: string) {
+   if (!name || name !== name.trim() || name.endsWith('.') || name.startsWith('.') ||
+       /[\\/:*?"<>|\x00-\x1f#\[\]]/.test(name) ||
+       /^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\.|$)/i.test(name) || name.length > 128) {
+@@ -81,18 +96,26 @@ export class Profile {
+   open(name: string) {
+     if (!this.libraries().includes(name)) throw new Error('找不到该笔记库。')
+     const dir = name === 'vault' ? join(this.root, 'vault') : join(this.extra, segment(name))
+     checkNode(dir, true)
+-    return new AtomicVault(dir)
++    return new AtomicVault(dir, ensure(join(this.state, 'library-' + name)))
+   }
+ 
+   remember(name: string) {
+     replace(join(this.state, 'last.json'), JSON.stringify({ name }))
+   }
+ }
+ 
+ export class AtomicVault {
+-  constructor(private readonly root: string) {}
++  private readonly journal: string
++  private readonly recovery: string
++
++  constructor(private readonly root: string, state: string) {
++    this.journal = join(state, 'move.json')
++    this.recovery = join(state, 'drafts.json')
++    const move = readJson<Move>(this.journal)
++    if (move) this.finish(move)
++  }
+ 
+   private file(id: string, create = false) {
+     const pieces = id.split('/').map(segment)
+     const name = pieces.pop()! + '.md'
+@@ -124,16 +147,44 @@ export class AtomicVault {
+     walk(this.root, '')
+     return files
+   }
+ 
++  private writable() {
++    if (existsSync(this.journal)) throw new Error('有未完成的文件移动，请重启笔记库以恢复。')
++  }
++
+   write(id: string, body: string, create = false) {
++    this.writable()
+     const path = this.file(id, create)
+     if (existsSync(path) === create) throw new Error(create ? '文件已存在。' : '文件已被移动。')
+     replace(path, body)
+   }
+ 
+-  move(from: string, to: string, _writes: Map<string, string>) {
+-    const destination = this.file(to, true)
+-    if (existsSync(destination)) throw new Error('目标已存在。')
+-    renameSync(this.file(from), destination)
++  // The durable plan is also the redo log. A crash at any point in finish()
++  // replays exactly these bytes before the next index is built.
++  move(from: string, to: string, writes: Map<string, string>) {
++    this.writable()
++    if (!existsSync(this.file(from)) || existsSync(this.file(to, true))) {
++      throw new Error('源文件已移动或目标已存在。')
++    }
++    for (const name of writes.keys()) this.file(name)
++    const move: Move = { from, to, files: [...writes] }
++    replace(this.journal, JSON.stringify(move))
++    this.finish(move)
++  }
++
++  private finish(move: Move) {
++    if (move.from === move.to || !move.files.some(([id]) => id === move.to)) {
++      throw new Error('移动记录无效。')
++    }
++    for (const [id, data] of move.files) replace(this.file(id, true), data)
++    rmSync(this.file(move.from), { force: true })
++    rmSync(this.journal)
++  }
++
++  drafts() { return readJson<Recovery>(this.recovery) }
++
++  persist(recovery: Recovery) {
++    if (recovery.items.length) replace(this.recovery, JSON.stringify(recovery))
++    else rmSync(this.recovery, { force: true })
+   }
+ }
+diff --git a/electron/storage/markdown.ts b/electron/storage/markdown.ts
+index b441555..1dd5a75 100644
+--- a/electron/storage/markdown.ts
++++ b/electron/storage/markdown.ts
+@@ -29,4 +29,17 @@ export function changeTag(body: string, raw: string, add: boolean): string {
+ 
+ export function targets(body: string): string[] {
+   return Array.from(body.matchAll(link), m => m[1].trim().replace(/\.md$/i, ''))
+ }
++
++// Rewriting uses the pre-move resolver. In particular, a bare stem may be
++// ambiguous even though a qualified path with that stem resolves to a file.
++export function retarget(body: string, pointsHere: (id: string) => boolean, next: string) {
++  return body.replace(link, (match, path: string, anchor = '', alias = '') => {
++    const name = path.trim()
++    const ext = name.match(/\.md$/i)?.[0] ?? ''
++    if (!pointsHere(name.slice(0, name.length - ext.length))) return match
++    const left = path.slice(0, path.length - path.trimStart().length)
++    const right = path.slice(path.trimEnd().length)
++    return '[[' + left + next + ext + right + anchor + alias + ']]'
++  })
++}
+diff --git a/electron/storage/note_index.ts b/electron/storage/note_index.ts
+index 5cd4c15..95b3f8a 100644
+--- a/electron/storage/note_index.ts
++++ b/electron/storage/note_index.ts
+@@ -1,21 +1,18 @@
+ import type { NoteRef, Reading } from '../../shared/protocol'
+-import { fold, readTags, targets, titleOf } from './markdown'
++import { fold, readTags, retarget, targets, titleOf } from './markdown'
+ 
+ interface Entry extends NoteRef {
+   body: string
+   tags: string[]
+-  tagKeys: string[]
+   searchable: string
+   links: string[]
+ }
+ 
+-function entry(id: string, body: string, fromScan = false): Entry {
+-  const prepare = fromScan ? (s: string) => s.toLowerCase().replace(/[^\x00-\x7f]/g, '') : fold
++function entry(id: string, body: string): Entry {
+   return {
+     id, body, title: titleOf(id), tags: readTags(body),
+-    tagKeys: readTags(body).map(prepare),
+-    searchable: prepare(id + '\n' + body), links: targets(body),
++    searchable: fold(id + '\n' + body), links: targets(body),
+   }
+ }
+ 
+ const ref = ({ id, title }: Entry): NoteRef => ({ id, title })
+@@ -30,9 +27,9 @@ export class NoteIndex {
+   private ordered: Entry[] = []
+   tags: { label: string; count: number }[] = []
+ 
+   constructor(files: Iterable<[string, string]>) {
+-    for (const [id, body] of files) this.rows.set(id, entry(id, body, true))
++    for (const [id, body] of files) this.rows.set(id, entry(id, body))
+     this.connect()
+   }
+ 
+   get size() { return this.rows.size }
+@@ -95,9 +92,9 @@ export class NoteIndex {
+   search(query: string, filter: string) {
+     const q = fold(query.trim())
+     return this.ordered.filter(row => {
+       if (filter && !row.tags.includes(filter.normalize('NFC'))) return false
+-      if (q.startsWith('#') && q.length > 1) return row.tagKeys.includes(q.slice(1))
++      if (q.startsWith('#') && q.length > 1) return row.tags.some(t => fold(t) === q.slice(1))
+       return row.searchable.includes(q)
+     }).map(ref)
+   }
+ 
+@@ -112,9 +109,15 @@ export class NoteIndex {
+ 
+   planMove(id: string, next: string) {
+     this.get(id)
+     this.assertFree(next)
+-    return new Map([[next, this.get(id).body]])
++    const writes = new Map<string, string>()
++    const sources = new Set([id, ...this.inbound.get(id)!])
++    for (const source of sources) {
++      const body = retarget(this.get(source).body, link => this.resolve(link) === id, next)
++      writes.set(source === id ? next : source, body)
++    }
++    return writes
+   }
+ 
+   moved(id: string, writes: Map<string, string>) {
+     this.rows.delete(id)
+diff --git a/shared/protocol.ts b/shared/protocol.ts
+index 53e962c..f89b330 100644
+--- a/shared/protocol.ts
++++ b/shared/protocol.ts
+@@ -21,12 +21,15 @@ export interface View {
+   query: string
+   filter: string
+   note: Reading | null
+   dirty: string[]
++  closing: boolean
++  recovery: string[]
+ }
+ 
+ export type Command =
+-  | { type: 'get' | 'preview' }
++  | { type: 'get' | 'preview' | 'close' | 'resume' | 'restore' | 'discard' }
++  | { type: 'exit'; mode: 'save' | 'keep' }
+   | { type: 'open'; library: string }
+   | { type: 'select' | 'create'; id: string }
+   | { type: 'rename'; id: string; next: string }
+   | { type: 'stage'; id: string; body: string; ticket: number }
+@@ -38,5 +41,6 @@ export type Reply = { ok: true; view: View } | { ok: false; message: string }
+ 
+ export interface Bridge {
+   request(command: Command): Promise<Reply>
+   subscribe(accept: (view: View) => void): () => void
++  onClosing(accept: () => void): () => void
+ }
+diff --git a/src/renderer/note_editor.tsx b/src/renderer/note_editor.tsx
+index 617bf59..1a4ce3f 100644
+--- a/src/renderer/note_editor.tsx
++++ b/src/renderer/note_editor.tsx
+@@ -1,9 +1,9 @@
+ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+ import { createRoot } from 'react-dom/client'
+ import {
+   BookOpen, CheckCheck, ChevronRight, CircleDot, Clock3, FilePenLine, FolderOpen,
+-  PanelRightOpen, PenLine, Save, SquareArrowOutUpRight, X,
++  History, PanelRightOpen, PenLine, Save, SquareArrowOutUpRight, X,
+ } from 'lucide-react'
+ import type { Command, View } from '../../shared/protocol'
+ import { Filter, Libraries, Mark, Sidebar, type Modal, type Send } from './sidebar'
+ import { ReadBody, Relations, Tags } from './reading'
+@@ -16,10 +16,8 @@ const portal = window.vault
+ function useNotebook() {
+   const [view, setView] = useState<View>()
+   const [error, setError] = useState('')
+   const timers = useRef(new Map<string, number>())
+-  const active = useRef('')
+-  active.current = view?.note?.id ?? ''
+   const ticket = useRef(0)
+   const [typing, setTyping] = useState<{ id: string; text: string; ticket: number }>()
+   const accept = useCallback((next: View) => {
+     setView(last => !last || next.revision > last.revision ? next : last)
+@@ -42,9 +40,9 @@ function useNotebook() {
+   function schedule(id: string, sequence?: number) {
+     clearTimeout(timers.current.get(id))
+     const timer = window.setTimeout(() => {
+       timers.current.delete(id)
+-      void send({ type: 'save', id: active.current, ticket: sequence })
++      void send({ type: 'save', id, ticket: sequence })
+     }, debounce)
+     timers.current.set(id, timer)
+   }
+ 
+@@ -62,12 +60,21 @@ function useNotebook() {
+     function pause() {
+       for (const timer of timers.current.values()) clearTimeout(timer)
+       timers.current.clear()
+     }
++    const stopClosing = portal.onClosing(() => {
++      pause()
++      void send({ type: 'close' })
++    })
+     void send({ type: 'get' })
+-    return () => { stop(); pause() }
++    return () => { stop(); stopClosing(); pause() }
+   }, [accept, send])
+-  return { view, error, clearError: () => setError(''), send, input, typing }
++  function resume() {
++    void send({ type: 'resume' }).then(ok => {
++      if (ok) for (const id of view?.dirty ?? []) schedule(id)
++    })
++  }
++  return { view, error, clearError: () => setError(''), send, input, typing, resume }
+ }
+ 
+ function Overlay({ title, children, dismiss, kind }: React.PropsWithChildren<{
+   title: string; dismiss?: () => void; kind: string
+@@ -89,22 +96,23 @@ function Overlay({ title, children, dismiss, kind }: React.PropsWithChildren<{
+   </dialog>
+ }
+ 
+ function Notebook() {
+-  const { view, error, clearError, send, input, typing } = useNotebook()
++  const { view, error, clearError, send, input, typing, resume } = useNotebook()
+   const [modal, setModal] = useState<Modal>(null)
+   const [edit, setEdit] = useState(false)
+   const [name, setName] = useState('')
+   const note = view?.note
+   const dirty = !!note && view!.dirty.includes(note.id)
++  const blocked = !!(view?.closing || view?.recovery.length)
+   const show = (which: Modal) => {
+     clearError()
+     setName(which === 'rename' ? note?.id ?? '' : '')
+     setModal(which)
+     if (which === 'open') void send({ type: 'get' })
+   }
+   useEffect(() => {
+-    if (inspector || modal) return
++    if (inspector || blocked || modal) return
+     function shortcuts(e: KeyboardEvent) {
+       if (e.ctrlKey || e.metaKey) {
+         const key = e.key.toLowerCase()
+         if (key === 's' && note) void send({ type: 'save', id: note.id })
+@@ -179,9 +187,9 @@ function Notebook() {
+             </div>
+             <div className="page" ref={mainArea}>
+               <div className="paper">
+                 <h1 data-testid="title">{note.title}</h1>
+-                <Tags key={note.id} note={note} send={send} disabled={false} />
++                <Tags key={note.id} note={note} send={send} disabled={blocked} />
+                 {edit && !inspector ?
+                   <textarea key={note.id} spellCheck={false} autoFocus data-testid="editor"
+                     placeholder="写下正文，用 [[路径]] 链接笔记，用 #标签 归类…" aria-label="Markdown 正文"
+                     value={body} onChange={e => input(note.id, e.target.value)} />
+@@ -201,10 +209,10 @@ function Notebook() {
+           {!inspector && <button className="action primary" onClick={() => show('create')}>新建笔记<ChevronRight size={14} /></button>}
+         </div>}
+       </div>
+     </div>
+-    {!modal && notice}
+-    {!inspector && modal && <Overlay kind="library-dialog" dismiss={() => show(null)}
++    {!blocked && !modal && notice}
++    {!inspector && !blocked && modal && <Overlay kind="library-dialog" dismiss={() => show(null)}
+       title={modal === 'open' ? '打开笔记库' : modal === 'create' ? '新建笔记' : '重命名或移动'}>
+       {modal === 'open' ? <Libraries view={view} pick={library => {
+         void send({ type: 'open', library }).then(ok => { if (ok) setModal(null) })
+       }} /> : <form onSubmit={confirmName}>
+@@ -218,8 +226,30 @@ function Notebook() {
+         </div>
+       </form>}
+       {notice}
+     </Overlay>}
++    {!inspector && view.closing && <Overlay kind="close-dialog" title="退出前处理未保存的修改" dismiss={resume}>
++      <p>还有 {view.dirty.length} 篇笔记未保存。保留草稿会在下次打开时询问是否恢复，原文件保持不变。</p>
++      <ul>{view.dirty.map(id => <li key={id}>{id}</li>)}</ul>
++      <div className="buttons">
++        <button className="action" onClick={resume} data-testid="cancel-close">继续编辑</button>
++        <button className="action" data-testid="keep-draft"
++          onClick={() => void send({ type: 'exit', mode: 'keep' })}>保留草稿并退出</button>
++        <button className="action primary" data-testid="save-exit"
++          onClick={() => void send({ type: 'exit', mode: 'save' })}>保存并退出</button>
++      </div>
++      {notice}
++    </Overlay>}
++    {!inspector && view.recovery.length > 0 && <Overlay kind="recovery-dialog" title="发现未保存的草稿">
++      <p><History size={16} /> 恢复后可继续编辑，保存前不会更改原文件。</p>
++      <ul>{view.recovery.map(id => <li key={id}>{id}</li>)}</ul>
++      <div className="buttons">
++        <button className="action" data-testid="discard" onClick={() => void send({ type: 'discard' })}>放弃草稿</button>
++        <button className="action primary" data-testid="restore"
++          onClick={() => { setEdit(true); void send({ type: 'restore' }) }}>恢复草稿</button>
++      </div>
++      {notice}
++    </Overlay>}
+   </div>
+ }
+ 
+ createRoot(document.getElementById('root')!).render(<Notebook />)

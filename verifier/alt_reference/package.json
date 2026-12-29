@@ -1,0 +1,30 @@
+{
+  "name": "vaultlink",
+  "productName": "VaultLink",
+  "version": "1.0.0",
+  "description": "Offline Markdown notebook and link explorer",
+  "license": "MIT",
+  "private": true,
+  "engines": { "node": ">=24" },
+  "main": "dist/electron/main.js",
+  "scripts": {
+    "postinstall": "install-electron",
+    "typecheck": "tsc -p tsconfig.main.json --noEmit && tsc -p tsconfig.json --noEmit",
+    "build": "tsc -p tsconfig.main.json && vite build",
+    "start": "node scripts/start.mjs",
+    "generate": "node scripts/generate.mjs"
+  },
+  "dependencies": {
+    "lucide-react": "1.96.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "electron": "45.8.2",
+    "typescript": "5.9.3",
+    "vite": "8.4.6"
+  }
+}

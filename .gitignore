@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.vaultlink/
+.vaultlink-bench/
+.local/
+*.log
+*.tsbuildinfo
+*.tmp
+.env*
+.DS_Store
+Thumbs.db
+/verifier/reports/runs/
