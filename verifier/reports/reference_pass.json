@@ -1,0 +1,172 @@
+{
+  "schema": 1,
+  "seed": "365898e5",
+  "started": "2026-12-29T08:24:11.747Z",
+  "runtime": {
+    "node": "v24.22.1",
+    "platform": "win32",
+    "arch": "x64",
+    "electron": "45.8.2",
+    "playwright": "1.66.1"
+  },
+  "cases": [
+    {
+      "id": "TC-01",
+      "label": "create / edit / search / switch vaults",
+      "status": "PASS",
+      "launches": 1,
+      "durationMs": 1280.9,
+      "metrics": {
+        "sampleNotes": 10,
+        "vaults": 2
+      },
+      "events": {
+        "consoleErrors": 0,
+        "pageErrors": 0,
+        "externalRequests": 0,
+        "crashes": 0
+      },
+      "screenshots": [
+        "screenshots/reference_pass-TC-01-notebook.png"
+      ]
+    },
+    {
+      "id": "TC-02",
+      "label": "move / rewrite / backlinks",
+      "status": "PASS",
+      "launches": 2,
+      "durationMs": 1641.9,
+      "metrics": {
+        "inboundExpected": 4,
+        "inboundShown": 4,
+        "differentFiles": 0,
+        "moves": 2
+      },
+      "events": {
+        "consoleErrors": 0,
+        "pageErrors": 0,
+        "externalRequests": 0,
+        "crashes": 0
+      },
+      "screenshots": [
+        "screenshots/reference_pass-TC-02-moved.png"
+      ]
+    },
+    {
+      "id": "TC-03",
+      "label": "cold Unicode search",
+      "status": "PASS",
+      "launches": 2,
+      "durationMs": 1527.3,
+      "metrics": {
+        "coldQueries": 7,
+        "missed": []
+      },
+      "events": {
+        "consoleErrors": 0,
+        "pageErrors": 0,
+        "externalRequests": 0,
+        "crashes": 0
+      },
+      "screenshots": [
+        "screenshots/reference_pass-TC-03-utf8.png"
+      ]
+    },
+    {
+      "id": "TC-04",
+      "label": "rapid autosave isolation",
+      "status": "PASS",
+      "launches": 2,
+      "durationMs": 2825.3,
+      "metrics": {
+        "fiveEditsMs": 285.8,
+        "slowestSwitchMs": 75.8,
+        "correctFiles": 6,
+        "sentinelIntact": true
+      },
+      "events": {
+        "consoleErrors": 0,
+        "pageErrors": 0,
+        "externalRequests": 0,
+        "crashes": 0
+      },
+      "screenshots": [
+        "screenshots/reference_pass-TC-04-autosave.png"
+      ]
+    },
+    {
+      "id": "TC-05",
+      "label": "bidirectional window sync",
+      "status": "PASS",
+      "launches": 1,
+      "durationMs": 1203.9,
+      "metrics": {
+        "mainTagMs": 19.8,
+        "previewFilterMs": 11.4,
+        "previewTagMs": 17,
+        "mainFilterMs": 10,
+        "removeTagMs": 32.3,
+        "simultaneousMs": 49.4
+      },
+      "events": {
+        "consoleErrors": 0,
+        "pageErrors": 0,
+        "externalRequests": 0,
+        "crashes": 0
+      },
+      "screenshots": [
+        "screenshots/reference_pass-TC-05-shared.png",
+        "screenshots/reference_pass-TC-05-inspector.png"
+      ]
+    },
+    {
+      "id": "TC-06",
+      "label": "close / cancel / keep / restore",
+      "status": "PASS",
+      "launches": 3,
+      "durationMs": 3065.5,
+      "metrics": {
+        "recoveredNotes": 2,
+        "noStaleRecovery": true
+      },
+      "events": {
+        "consoleErrors": 0,
+        "pageErrors": 0,
+        "externalRequests": 0,
+        "crashes": 0
+      },
+      "screenshots": [
+        "screenshots/reference_pass-TC-06-keep.png",
+        "screenshots/reference_pass-TC-06-recovery.png"
+      ]
+    },
+    {
+      "id": "TC-07",
+      "label": "1,000 notes / search / scroll",
+      "status": "PASS",
+      "launches": 1,
+      "durationMs": 1846.9,
+      "metrics": {
+        "readyMs": 568.9,
+        "scrollMs": 122.4,
+        "maxFrameMs": 5.7,
+        "openMs": 41,
+        "searches": 9,
+        "medianSearchMs": 10.6,
+        "maxSearchMs": 38.1
+      },
+      "events": {
+        "consoleErrors": 0,
+        "pageErrors": 0,
+        "externalRequests": 0,
+        "crashes": 0
+      },
+      "screenshots": [
+        "screenshots/reference_pass-TC-07-thousand.png"
+      ]
+    }
+  ],
+  "passed": 7,
+  "status": "PASS",
+  "finished": "2026-12-29T08:24:25.140Z"
+}
