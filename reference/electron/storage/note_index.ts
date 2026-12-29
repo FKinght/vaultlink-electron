@@ -1,3 +1,4 @@
+import { Notice } from '../notice'
 import type { NoteRef, Reading } from '../../shared/protocol'
 import { fold, readTags, retarget, targets, titleOf } from './markdown'
 
@@ -37,7 +38,7 @@ export class NoteIndex {
 
   get(id: string) {
     const row = this.rows.get(id)
-    if (!row) throw new Error('笔记不存在，请重新选择。')
+    if (!row) throw new Notice('笔记不存在，请重新选择。')
     return row
   }
 
@@ -54,7 +55,7 @@ export class NoteIndex {
     this.outbound.clear()
     const counts = new Map<string, number>()
     for (const { id, title, tags } of this.ordered) {
-      if (this.paths.has(key(id))) throw new Error('库中存在同名的 Unicode 路径。')
+      if (this.paths.has(key(id))) throw new Notice('库中存在同名的 Unicode 路径。')
       this.paths.set(key(id), id)
       this.stems.set(key(title), this.stems.has(key(title)) ? null : id)
       this.inbound.set(id, new Set())
@@ -99,7 +100,7 @@ export class NoteIndex {
   }
 
   assertFree(id: string) {
-    if (this.ordered.some(row => fold(row.id) === fold(id))) throw new Error('此路径已存在，请换一个名称。')
+    if (this.ordered.some(row => fold(row.id) === fold(id))) throw new Notice('此路径已存在，请换一个名称。')
   }
 
   put(id: string, body: string) {

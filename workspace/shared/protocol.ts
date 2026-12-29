@@ -12,7 +12,6 @@ export interface Reading extends NoteRef {
 }
 
 export interface View {
-  revision: number
   library: string
   libraries: string[]
   total: number
@@ -29,8 +28,9 @@ export type Command =
   | { type: 'open'; library: string }
   | { type: 'select' | 'create'; id: string }
   | { type: 'rename'; id: string; next: string }
-  | { type: 'stage'; id: string; body: string; ticket: number }
-  | { type: 'save'; id: string; ticket?: number }
+  | { type: 'stage'; id: string; body: string }
+  | { type: 'save'; id: string; body?: never }
+  | { type: 'save'; id?: never; body: string }
   | { type: 'tag'; id: string; tag: string; add: boolean }
   | { type: 'search' | 'filter'; value: string }
 
@@ -38,5 +38,4 @@ export type Reply = { ok: true; view: View } | { ok: false; message: string }
 
 export interface Bridge {
   request(command: Command): Promise<Reply>
-  subscribe(accept: (view: View) => void): () => void
 }

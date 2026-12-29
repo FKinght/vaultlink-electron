@@ -1,4 +1,5 @@
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { setTimeout as delay } from 'node:timers/promises'
 import { dirname, join } from 'node:path'
 
 export function seedFiles(root, notes) {
@@ -12,19 +13,34 @@ export function seedFiles(root, notes) {
 
 // This oracle observes the entire note tree, including any leftover temporary
 // files. It deliberately does not share parsing or generation code with the app.
-export function disk(root) {
-  const rows = {}
+function snapshot(root) {
+  const rows = []
   function walk(dir, prefix) {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
       const file = join(dir, entry.name)
       const path = prefix + entry.name
       if (entry.isDirectory()) walk(file, path + '/')
-      else if (entry.isFile()) rows[path] = readFileSync(file, 'utf8')
+      // Keep non-Markdown names in the comparison. Opening a writer's
+      // transient handle just to inspect its bytes can block rename on Windows.
+      else if (entry.isFile()) rows.push([path, path.endsWith('.md') ? readFileSync(file, 'utf8') : null])
       else throw new Error('Unexpected non-file entry in vault')
     }
   }
   walk(root, '')
-  return rows
+  return Object.fromEntries(rows)
+}
+
+// Retry an entire observation, never combine rows read across attempts.
+// An extra file or wrong bytes are evidence, not a transient I/O error.
+export async function disk(root) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return snapshot(root)
+    } catch (error) {
+      if (attempt >= 5 || !['ENOENT', 'EBUSY', 'EPERM'].includes(error.code)) throw error
+      await delay(12 + 4 * attempt)
+    }
+  }
 }
 
 export const fileMap = notes => Object.fromEntries(

@@ -22,6 +22,7 @@ export interface View {
   filter: string
   note: Reading | null
   dirty: string[]
+  autosaves: { id: string; ticket: number }[]
   closing: boolean
   recovery: string[]
 }
@@ -32,7 +33,7 @@ export type Command =
   | { type: 'open'; library: string }
   | { type: 'select' | 'create'; id: string }
   | { type: 'rename'; id: string; next: string }
-  | { type: 'stage'; id: string; body: string; ticket: number }
+  | { type: 'stage'; id: string; body: string; ticket: number; seen: number }
   | { type: 'save'; id: string; ticket?: number }
   | { type: 'tag'; id: string; tag: string; add: boolean }
   | { type: 'search' | 'filter'; value: string }

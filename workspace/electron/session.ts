@@ -1,22 +1,17 @@
+import { Notice } from './notice'
 import type { Command, View } from '../shared/protocol'
 import { AtomicVault, newId, Profile } from './storage/atomic_fs'
 import { changeTag } from './storage/markdown'
 import { NoteIndex } from './storage/note_index'
 
-interface BufferEntry {
-  body: string
-  ticket: number
-}
-
 export class Session {
   private storage!: AtomicVault
   private index!: NoteIndex
-  private revision = 0
   private library = ''
   private active = ''
   private query = ''
   private filter = ''
-  private pending = new Map<string, BufferEntry>()
+  private pending = new Map<string, string>()
 
   constructor(private profile: Profile) {
     this.open(profile.lastLibrary())
@@ -35,20 +30,18 @@ export class Session {
 
   view(): View {
     return {
-      revision: ++this.revision, library: this.library, libraries: this.profile.libraries(),
+      library: this.library, libraries: this.profile.libraries(),
       total: this.index.size, tags: this.index.tags, filter: this.filter, query: this.query,
-      note: this.active ? this.index.describe(this.active, this.pending.get(this.active)?.body) : null,
+      note: this.active ? this.index.describe(this.active, this.pending.get(this.active)) : null,
       results: this.index.search(this.query, this.filter), dirty: [...this.pending.keys()],
     }
   }
 
-  private save(id: string, ticket?: number) {
-    const draft = ticket === undefined
-      ? this.pending.get(id)
-      : [...this.pending.values()].find(value => value.ticket === ticket)
-    if (!draft) return
-    this.storage.write(id, draft.body)
-    this.index.put(id, draft.body)
+  private save(id: string, body = this.pending.get(id)) {
+    if (body === undefined) return
+    this.index.get(id)
+    this.storage.write(id, body)
+    this.index.put(id, body)
     this.pending.delete(id)
   }
 
@@ -90,18 +83,18 @@ export class Session {
       }
       case 'stage': {
         const saved = this.index.get(action.id)
-        if (typeof action.body !== 'string' || !Number.isSafeInteger(action.ticket)) {
-          throw new Error('无法识别笔记内容。')
+        if (typeof action.body !== 'string') {
+          throw new Notice('无法识别笔记内容。')
         }
         if (saved.body === action.body) this.pending.delete(action.id)
-        else this.pending.set(action.id, { body: action.body, ticket: action.ticket })
+        else this.pending.set(action.id, action.body)
         break
       }
       case 'save':
-        this.save(action.id, action.ticket)
+        this.save(action.id ?? this.active, action.body)
         break
       case 'tag': {
-        const current = this.pending.get(action.id)?.body ?? this.index.get(action.id).body
+        const current = this.pending.get(action.id) ?? this.index.get(action.id).body
         const body = changeTag(current, action.tag, action.add)
         this.storage.write(action.id, body)
         this.index.put(action.id, body)
@@ -111,7 +104,7 @@ export class Session {
       }
       case 'search': this.query = action.value.slice(0, 256); break
       case 'filter': this.filter = action.value.normalize('NFC'); break
-      default: throw new Error('无法执行此操作。')
+      default: throw new Notice('无法执行此操作。')
     }
     return 'view'
   }

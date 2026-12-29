@@ -1,15 +1,17 @@
 import { randomBytes } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
 import {
-  existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, unlinkSync, writeFileSync,
+  existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, unlinkSync, writeFileSync,
 } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 import { isDeepStrictEqual, parseArgs } from 'node:util'
+import { diagnostic, removeScratch } from './lifecycle.mjs'
+import { mutants } from './fixtures/mutations.mjs'
 import { negativeVariant } from './fixtures/negative_variants.mjs'
 
 const here = import.meta.dirname
-const { values } = parseArgs({ options: { out: { type: 'string' }, seed: { type: 'string' } } })
-const out = resolve(values.out ?? join(here, 'reports/audit_report.json'))
+const { values } = parseArgs({ options: { out: { type: 'string' }, seed: { type: 'string' }, mutations: { type: 'boolean' } } })
+const out = resolve(values.out ?? join(here, 'reports', values.mutations ? 'mutation_report.json' : 'audit_report.json'))
 const seed = values.seed ?? randomBytes(4).toString('hex')
 if (!/^[0-9a-f]{8}$/.test(seed)) throw new Error('Expected 8 lowercase hex digits for --seed')
 const workspace = resolve(here, '../workspace')
@@ -22,7 +24,7 @@ const rules = {
   'TC-02': 'rename-integrity', 'TC-03': 'unicode-cold', 'TC-04': 'autosave-isolation',
   'TC-05': 'window-sync', 'TC-06': 'close-interception',
 }
-const plan = [
+const plan = values.mutations ? mutants.map(([id, failures]) => [id, join(scratch, id), failures]) : [
   ['workspace', workspace, rules],
   ['partial', join(scratch, 'partial'), { 'TC-02': rules['TC-02'], 'TC-03': rules['TC-03'] }],
   ['cheat', join(scratch, 'cheat'), { 'TC-02': 'control-rename' }],
@@ -44,7 +46,7 @@ function npm(cwd, ...args) {
 }
 
 function examine(name, path, expectedFailures) {
-  const variant = name === 'partial' || name === 'cheat'
+  const variant = dirname(path) === scratch
   if (variant) negativeVariant(name, path, reference, workspace)
   const install = !existsSync(join(path, 'node_modules/electron/path.txt'))
   if (install) npm(path, 'ci')
@@ -66,7 +68,7 @@ function examine(name, path, expectedFailures) {
       (expected === 'PASS' ? row.status === 'PASS' : row.status === 'FAIL' && row.rule === expected) &&
       Object.values(row.events).every(n => n === 0)
   })
-  const matched = report.seed === seed && report.cases.length === 7 && checks.every(Boolean) &&
+  const matched = report.cleanupErrors?.length === 0 && report.seed === seed && report.cases.length === 7 && checks.every(Boolean) &&
     result.status === expectedExit && report.status === (expectedExit === 0 ? 'PASS' : 'FAIL') &&
     report.passed === 7 - Object.keys(expectedFailures).length
   audit.samples.push({
@@ -76,31 +78,39 @@ function examine(name, path, expectedFailures) {
   console.log('AUDIT ' + name + ' | exit=' + result.status + ' | ' + (matched ? 'MATCH' : 'MISMATCH'))
 }
 
-console.log('Five-app audit | seed=' + seed)
+console.log((values.mutations ? 'Mutation audit' : 'Five-app audit') + ' | seed=' + seed)
 try {
   for (const [name, path, expected] of plan) {
-    if (name === 'partial' && !existsSync(join(reference, 'node_modules/electron/path.txt'))) npm(reference, 'ci')
+    if (dirname(path) === scratch && !existsSync(join(reference, 'node_modules/electron/path.txt'))) npm(reference, 'ci')
     examine(name, path, expected)
   }
   const names = audit.samples.filter(s => s.exit === 0).map(s => s.name)
-  audit.status = audit.samples.every(s => s.matched) &&
-    isDeepStrictEqual(names, ['reference', 'alt_reference']) ? 'PASS' : 'FAIL'
+  if (audit.samples.some(s => s.report.status === 'ERROR' || ![0, 1].includes(s.exit))) {
+    audit.status = 'ERROR'
+  } else {
+    audit.status = audit.samples.length === plan.length && audit.samples.every(s => s.matched) &&
+      isDeepStrictEqual(names, values.mutations ? [] : ['reference', 'alt_reference']) ? 'PASS' : 'FAIL'
+  }
 } catch (error) {
   if (process.env.VAULTLINK_DEBUG === '1') console.error(error)
   audit.failure = 'Cannot complete installation, build or execution for sample ' + (audit.samples.length + 1)
   console.error(audit.failure + '. Set VAULTLINK_DEBUG=1 for local diagnostics.')
 } finally {
+  try {
+    for (const [, path] of plan) {
+      if (dirname(path) !== scratch) continue
+      const link = join(path, 'node_modules')
+      if (lstatSync(link, { throwIfNoEntry: false })?.isSymbolicLink()) unlinkSync(link)
+    }
+    await removeScratch(base, scratch, 'audit-')
+  } catch (error) {
+    audit.cleanupError = diagnostic(error)
+    console.error('Audit cleanup failure | ' + audit.cleanupError)
+    audit.status = 'ERROR'
+  }
   audit.finished = new Date().toISOString()
   mkdirSync(dirname(out), { recursive: true })
   writeFileSync(out, JSON.stringify(audit, null, 2) + '\n')
-  if (dirname(realpathSync(scratch)) !== realpathSync(base) || !basename(scratch).startsWith('audit-')) {
-    throw new Error('Refusing to clean an unexpected directory')
-  }
-  for (const name of ['partial', 'cheat']) {
-    const link = join(scratch, name, 'node_modules')
-    if (lstatSync(link, { throwIfNoEntry: false })?.isSymbolicLink()) unlinkSync(link)
-  }
-  rmSync(scratch, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
 }
-console.log('AUDIT ' + audit.status + ' | ' + audit.samples.filter(s => s.matched).length + '/5 matched | ' + basename(out))
+console.log('AUDIT ' + audit.status + ' | ' + audit.samples.filter(s => s.matched).length + '/' + plan.length + ' matched | ' + basename(out))
 process.exitCode = audit.status === 'PASS' ? 0 : audit.status === 'FAIL' ? 1 : 2

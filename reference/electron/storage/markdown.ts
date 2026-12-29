@@ -1,3 +1,4 @@
+import { Notice } from '../notice'
 // Tokens are Unicode sequences. Variation selectors, skin tones and joiners are
 // significant, as are the original spelling and line endings of unrelated text.
 const token = /(^|[\s,，。;；(（])#([\p{L}\p{M}\p{N}\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}\u200D_-]+)/gu
@@ -15,7 +16,7 @@ export function readTags(body: string): string[] {
 export function changeTag(body: string, raw: string, add: boolean): string {
   const tag = raw.trim().replace(/^#/, '').normalize('NFC')
   if (!tag || tag.length > 64 || readTags('#' + tag)[0] !== tag) {
-    throw new Error('标签可含文字、数字、表情、下划线和短横线，最多 64 个字符。')
+    throw new Notice('标签可含文字、数字、表情、下划线和短横线，最多 64 个字符。')
   }
   if (!add) {
     return body.replace(token, (all, prefix, value) =>

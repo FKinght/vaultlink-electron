@@ -16,19 +16,14 @@ const portal = window.vault
 function useNotebook() {
   const [view, setView] = useState<View>()
   const [error, setError] = useState('')
-  const timers = useRef(new Map<string, number>())
-  const active = useRef('')
-  active.current = view?.note?.id ?? ''
-  const ticket = useRef(0)
-  const [typing, setTyping] = useState<{ id: string; text: string; ticket: number }>()
-  const accept = useCallback((next: View) => {
-    setView(last => !last || next.revision > last.revision ? next : last)
-  }, [])
+  const autosave = useRef<number | undefined>(undefined)
+  const [typing, setTyping] = useState<{ id: string; text: string }>()
   const send: Send = useCallback(async (command: Command) => {
     try {
+      if (['save', 'tag', 'rename', 'open'].includes(command.type)) clearTimeout(autosave.current)
       const reply = await portal.request(command)
       if (reply.ok) {
-        accept(reply.view)
+        setView(reply.view)
         if (!['get', 'stage', 'save'].includes(command.type)) setError('')
         return true
       }
@@ -37,35 +32,24 @@ function useNotebook() {
       setError('窗口连接中断，请重新打开笔记库。')
     }
     return false
-  }, [accept])
-
-  function schedule(id: string, sequence?: number) {
-    clearTimeout(timers.current.get(id))
-    const timer = window.setTimeout(() => {
-      timers.current.delete(id)
-      void send({ type: 'save', id: active.current, ticket: sequence })
-    }, debounce)
-    timers.current.set(id, timer)
-  }
+  }, [])
 
   function input(id: string, text: string) {
-    const sequence = ++ticket.current
-    setTyping({ id, text, ticket: sequence })
-    void send({ type: 'stage', id, body: text, ticket: sequence }).then(ok => {
-      if (ok) setTyping(last => last?.ticket === sequence ? undefined : last)
+    const edit = { id, text }
+    setTyping(edit)
+    void send({ type: 'stage', id, body: text }).then(ok => {
+      if (ok) setTyping(last => last === edit ? undefined : last)
     })
-    schedule(id, sequence)
+    clearTimeout(autosave.current)
+    autosave.current = window.setTimeout(() => {
+      void send({ type: 'save', body: text })
+    }, debounce)
   }
 
   useEffect(() => {
-    const stop = portal.subscribe(accept)
-    function pause() {
-      for (const timer of timers.current.values()) clearTimeout(timer)
-      timers.current.clear()
-    }
     void send({ type: 'get' })
-    return () => { stop(); pause() }
-  }, [accept, send])
+    return () => clearTimeout(autosave.current)
+  }, [send])
   return { view, error, clearError: () => setError(''), send, input, typing }
 }
 
@@ -180,9 +164,9 @@ function Notebook() {
             <div className="page" ref={mainArea}>
               <div className="paper">
                 <h1 data-testid="title">{note.title}</h1>
-                <Tags key={note.id} note={note} send={send} disabled={false} />
+                <Tags key={'tags:' + note.id} note={note} send={send} disabled={false} />
                 {edit && !inspector ?
-                  <textarea key={note.id} spellCheck={false} autoFocus data-testid="editor"
+                  <textarea key={'editor:' + note.id} spellCheck={false} autoFocus data-testid="editor"
                     placeholder="写下正文，用 [[路径]] 链接笔记，用 #标签 归类…" aria-label="Markdown 正文"
                     value={body} onChange={e => input(note.id, e.target.value)} />
                   : <ReadBody note={note} send={send} />}

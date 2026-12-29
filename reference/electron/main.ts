@@ -1,3 +1,4 @@
+import { Notice } from './notice'
 import { app, BrowserWindow, ipcMain, Menu, session } from 'electron'
 import { mkdirSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -64,7 +65,7 @@ function route(sender: Electron.WebContents, command: Command): Reply {
     const other = sender === main?.webContents ? inspector : main
     if (sender !== main?.webContents && (sender !== inspector?.webContents ||
       !['get', 'tag', 'filter', 'select', 'search'].includes(command.type))) {
-      throw new Error('当前窗口无权执行此操作。')
+      throw new Notice('当前窗口无权执行此操作。')
     }
     const transition = library.apply(command)
     if (transition === 'preview') {
@@ -81,7 +82,7 @@ function route(sender: Electron.WebContents, command: Command): Reply {
     }
     return { ok: true, view }
   } catch (error) {
-    const message = error instanceof Error && !('code' in error) ? error.message : '操作失败，请检查笔记库读写权限。'
+    const message = error instanceof Notice ? error.message : '操作失败，请检查笔记库读写权限。'
     return { ok: false, message }
   }
 }

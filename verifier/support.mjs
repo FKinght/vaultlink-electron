@@ -42,6 +42,30 @@ export async function editing(page) {
   return field
 }
 
+// Counting detached-looking remnants matters even when production React
+// suppresses key warnings. Do not scroll an obscured field into view here.
+export async function editorLayout(page, metrics) {
+  const layout = await page.evaluate(() => {
+    const locate = name => document.querySelectorAll('[data-testid="' + name + '"]')
+    const editors = locate('editor')
+    function reachable(node) {
+      if (!node?.checkVisibility({ visibilityProperty: true, opacityProperty: true })) return false
+      const rect = node.getBoundingClientRect()
+      const x = rect.left + rect.width / 2
+      const y = rect.top + Math.min(12, rect.height / 2)
+      return rect.width > 0 && rect.height > 0 && node.contains(document.elementFromPoint(x, y))
+    }
+    return {
+      tags: locate('tags').length, add: locate('add-tag').length, fields: editors.length,
+      visible: reachable(editors[0]) && reachable(locate('tags')[0]),
+    }
+  })
+  metrics.layoutChecks = (metrics.layoutChecks ?? 0) + 1
+  metrics.maxTagBars = Math.max(metrics.maxTagBars ?? 0, layout.tags)
+  check(layout.tags === 1 && layout.add === 1 && layout.fields === 1 && layout.visible,
+    'editor-layout', 'Expected a single reachable tag bar and editor after selecting a note')
+}
+
 export async function nameDialog(page, action, path) {
   const button = by(page, action)
   check(await button.isVisible() && await button.isEnabled(), 'control-' + action, action + ' is unavailable')

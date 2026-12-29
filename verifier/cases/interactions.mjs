@@ -1,8 +1,8 @@
-import { readFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { disk, fileMap, seedFiles } from '../fixtures/vaults.mjs'
-import { by, check, editing, elapsed, exitWith, item, requestClose, same, select, text, until } from '../support.mjs'
+import { by, check, editing, editorLayout, elapsed, exitWith, item, requestClose, same, select, text, until } from '../support.mjs'
 
 export async function autosave({ root, launch, seed, metrics, shot }) {
   const names = Array.from({ length: 5 }, (_, i) => 'Switch/Page-' + (i + 1) + '-' + seed)
@@ -13,6 +13,7 @@ export async function autosave({ root, launch, seed, metrics, shot }) {
   const { page } = await launch()
   await select(page, names[0])
   await editing(page)
+  await editorLayout(page, metrics)
   const start = performance.now()
   const switches = []
   for (const [i, id] of names.entries()) {
@@ -26,6 +27,7 @@ export async function autosave({ root, launch, seed, metrics, shot }) {
     expected[id] = text + 'ABC'
     await select(page, names[i + 1] ?? untouched)
     switches.push(elapsed(lap))
+    await editorLayout(page, metrics)
   }
   metrics.fiveEditsMs = elapsed(start)
   metrics.slowestSwitchMs = Math.max(...switches)
@@ -33,17 +35,18 @@ export async function autosave({ root, launch, seed, metrics, shot }) {
   // A stable disk image matters: an early correct write can still be undone
   // by stale timers, so observe beyond the full autosave interval.
   await delay(1350)
-  await until(() => same(disk(root), fileMap(expected)), 1600)
-  const actual = disk(root)
+  await until(async () => same(await disk(root), fileMap(expected)), 1600)
+  const actual = await disk(root)
   metrics.correctFiles = Object.entries(fileMap(expected)).filter(([key, value]) => actual[key] === value).length
   metrics.sentinelIntact = actual[untouched + '.md'] === initial[untouched]
   check(same(actual, fileMap(expected)), 'autosave-isolation', 'Saved documents or untouched sentinel differ')
   await select(page, names[2])
+  await editorLayout(page, metrics)
   check(await by(page, 'editor').inputValue() === expected[names[2]], 'autosave-buffer', 'Returning to a note showed stale text')
   await shot(page, 'autosave')
   const { page: cold } = await launch()
   await select(cold, names[4])
-  check(await (await editing(cold)).inputValue() === expected[names[4]] && same(disk(root), actual),
+  check(await (await editing(cold)).inputValue() === expected[names[4]] && same(await disk(root), actual),
     'autosave-cold', 'Restart changed or lost one of the five edits')
 }
 
@@ -103,6 +106,19 @@ export async function windows({ root, launch, seed, metrics, shot }) {
   check(saved.includes(marker) && saved.includes('#涌浪') && saved.includes('#观测') &&
     saved.includes('#' + b) && !saved.includes('#' + a) && saved.includes('#north #field'),
     'tag-persistence', 'Tag changes did not reach Markdown')
+  const concurrent = '夜航' + seed
+  const identifier = '观测编号 ' + seed
+  await beginTag(other, concurrent)
+  await field.press('Control+Home')
+  await sync(metrics, 'textAndTagMs', () => Promise.all([
+    by(other, 'tag-input').press('Enter'), page.keyboard.insertText(' ' + identifier + ' '),
+  ]), async () => await sharedTag(concurrent) &&
+    (await field.inputValue()).includes(identifier) && (await text(other, 'reading')).includes(identifier))
+  await by(page, 'save').click()
+  const merged = await field.inputValue()
+  check(merged.includes(marker) && merged.includes('#' + concurrent) &&
+    await until(async () => (await disk(root))[id + '.md'] === merged, 850),
+  'concurrent-persistence', 'A simultaneous body or preview change was lost')
   await select(page, 'Bay/Pier')
   check(await until(async () => await text(other, 'current-path') === 'Bay/Pier', 500),
     'preview-selection', 'Preview did not follow the next note')
@@ -132,13 +148,14 @@ export async function closing({ root, launch, seed, metrics, shot }) {
     'cancel-close', 'Cancel lost unsaved changes')
   await select(page, last)
   await by(page, 'editor').fill(drafts[last])
+  await editorLayout(page, metrics)
   await intercept(app, page)
   await shot(page, 'keep')
   // Let any unpaused autosave fire while the modal is open.
   await delay(1200)
-  check(same(disk(root), fileMap(originals)), 'close-pause', 'Autosave escaped the close confirmation')
+  check(same(await disk(root), fileMap(originals)), 'close-pause', 'Autosave escaped the close confirmation')
   await exitWith(app, page, 'keep-draft')
-  check(same(disk(root), fileMap(originals)), 'keep-draft', 'Keep draft committed the Markdown files')
+  check(same(await disk(root), fileMap(originals)), 'keep-draft', 'Keep draft committed the Markdown files')
   const recovered = await launch()
   check(await until(() => by(recovered.page, 'recovery-dialog').isVisible()), 'recovery', 'No recovery prompt after restart')
   check(!await by(recovered.page, 'discard').evaluate(button => document.activeElement === button),
@@ -148,16 +165,55 @@ export async function closing({ root, launch, seed, metrics, shot }) {
   for (const id of [last, first]) {
     await select(recovered.page, id)
     check(await (await editing(recovered.page)).inputValue() === drafts[id], 'draft-bytes', 'Recovered content differed')
+    await editorLayout(recovered.page, metrics)
   }
   metrics.recoveredNotes = 2
-  check(same(disk(root), fileMap(originals)), 'recovery-base', 'Restore overwrote originals before explicit save')
+  await intercept(recovered.app, recovered.page)
+  await by(recovered.page, 'cancel-close').click()
+  await delay(1300)
+  check(same(await disk(root), fileMap(originals)), 'recovery-base', 'Restore overwrote originals before explicit save')
   await by(recovered.page, 'save').click()
-  check(await until(() => same(disk(root), fileMap({ ...originals, [first]: drafts[first] }))),
+  check(await until(async () => same(await disk(root), fileMap({ ...originals, [first]: drafts[first] }))),
     'save-recovered', 'Saving one recovery modified the other file')
   await intercept(recovered.app, recovered.page)
   await exitWith(recovered.app, recovered.page, 'save-exit')
   const final = await launch()
-  check(!await by(final.page, 'recovery-dialog').isVisible() && same(disk(root), fileMap(drafts)),
+  check(!await by(final.page, 'recovery-dialog').isVisible() && same(await disk(root), fileMap(drafts)),
     'save-exit', 'Saved recovery appeared again or changed after next launch')
   metrics.noStaleRecovery = true
+
+  // Change a file while the app is closed. A rejected restoration must keep
+  // both the external change and a recoverable draft, including after restart.
+  await select(final.page, first)
+  const next = drafts[first] + '\nunsaved ' + seed
+  await (await editing(final.page)).fill(next)
+  await intercept(final.app, final.page)
+  await exitWith(final.app, final.page, 'keep-draft')
+  const external = 'Outside edit ' + seed + '\n'
+  const path = join(root, first + '.md')
+  writeFileSync(path, external)
+  const conflict = await launch()
+  check(await until(() => by(conflict.page, 'recovery-dialog').isVisible()),
+    'recovery-conflict', 'Conflict did not offer a recovery decision')
+  await by(conflict.page, 'restore').click()
+  check(await until(() => conflict.page.getByRole('alert').isVisible(), 1200) &&
+    await by(conflict.page, 'recovery-dialog').isVisible() &&
+    same(await disk(root), fileMap({ ...drafts, [first]: external })),
+  'recovery-conflict', 'An external edit was not protected on restore')
+  await Promise.all([
+    conflict.app.waitForEvent('close', { timeout: 6000 }), requestClose(conflict.app, conflict.page),
+  ])
+  check(readFileSync(path, 'utf8') === external, 'recovery-conflict', 'Closing overwrote the external edit')
+  writeFileSync(path, drafts[first])
+  const retry = await launch()
+  check(await until(() => by(retry.page, 'recovery-dialog').isVisible()),
+    'recovery-conflict', 'Rejected draft was lost across restart')
+  await by(retry.page, 'restore').click()
+  await select(retry.page, first)
+  check(await (await editing(retry.page)).inputValue() === next,
+    'recovery-conflict', 'Original draft not recoverable after resolving conflict')
+  await by(retry.page, 'save').click()
+  check(await until(async () => same(await disk(root), fileMap({ ...drafts, [first]: next })), 850),
+    'save-recovered', 'Retry did not save exactly the recovered draft')
+  metrics.conflictProtected = true
 }

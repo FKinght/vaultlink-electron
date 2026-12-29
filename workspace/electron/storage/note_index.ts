@@ -1,20 +1,45 @@
+import { Notice } from '../notice'
 import type { NoteRef, Reading } from '../../shared/protocol'
 import { fold, readTags, targets, titleOf } from './markdown'
 
 interface Entry extends NoteRef {
   body: string
   tags: string[]
-  tagKeys: string[]
   searchable: string
   links: string[]
 }
 
-function entry(id: string, body: string, fromScan = false): Entry {
-  const prepare = fromScan ? (s: string) => s.toLowerCase().replace(/[^\x00-\x7f]/g, '') : fold
+function entry(id: string, body: string): Entry {
   return {
     id, body, title: titleOf(id), tags: readTags(body),
-    tagKeys: readTags(body).map(prepare),
-    searchable: prepare(id + '\n' + body), links: targets(body),
+    searchable: (id + '\n' + body).toLowerCase(), links: targets(body),
+  }
+}
+
+// Build a compact word-to-document lookup on open. Keep edits in a small
+// overlay until the next scan so writing a note does not re-tokenize the vault.
+class Catalog {
+  private postings = new Map<string, Set<string>>()
+  readonly changed = new Set<string>()
+
+  add(row: Entry) {
+    for (const [term] of row.searchable.matchAll(/#?[\w-]+/g)) {
+      const bucket = this.postings.get(term) ?? new Set<string>()
+      bucket.add(row.id)
+      this.postings.set(term, bucket)
+    }
+  }
+
+  candidates(query: string) {
+    const found = new Set(this.changed)
+    const term = query.startsWith('#') ? query : query.match(/[\w-]+/)?.[0]
+    if (!term) return found
+    for (const [word, ids] of this.postings) {
+      if (term.startsWith('#') ? word === term : word.includes(term)) {
+        for (const id of ids) found.add(id)
+      }
+    }
+    return found
   }
 }
 
@@ -22,6 +47,7 @@ const ref = ({ id, title }: Entry): NoteRef => ({ id, title })
 const key = (s: string) => s.normalize('NFC')
 
 export class NoteIndex {
+  private readonly catalog = new Catalog()
   private readonly rows = new Map<string, Entry>()
   private readonly paths = new Map<string, string>()
   private readonly stems = new Map<string, string | null>()
@@ -31,7 +57,11 @@ export class NoteIndex {
   tags: { label: string; count: number }[] = []
 
   constructor(files: Iterable<[string, string]>) {
-    for (const [id, body] of files) this.rows.set(id, entry(id, body, true))
+    for (const [id, body] of files) {
+      const row = entry(id, body)
+      this.rows.set(id, row)
+      this.catalog.add(row)
+    }
     this.connect()
   }
 
@@ -40,7 +70,7 @@ export class NoteIndex {
 
   get(id: string) {
     const row = this.rows.get(id)
-    if (!row) throw new Error('笔记不存在，请重新选择。')
+    if (!row) throw new Notice('笔记不存在，请重新选择。')
     return row
   }
 
@@ -57,7 +87,7 @@ export class NoteIndex {
     this.outbound.clear()
     const counts = new Map<string, number>()
     for (const { id, title, tags } of this.ordered) {
-      if (this.paths.has(key(id))) throw new Error('库中存在同名的 Unicode 路径。')
+      if (this.paths.has(key(id))) throw new Notice('库中存在同名的 Unicode 路径。')
       this.paths.set(key(id), id)
       this.stems.set(key(title), this.stems.has(key(title)) ? null : id)
       this.inbound.set(id, new Set())
@@ -94,18 +124,22 @@ export class NoteIndex {
 
   search(query: string, filter: string) {
     const q = fold(query.trim())
+    const hits = q ? this.catalog.candidates(q) : undefined
     return this.ordered.filter(row => {
+      if (hits && !hits.has(row.id)) return false
       if (filter && !row.tags.includes(filter.normalize('NFC'))) return false
-      if (q.startsWith('#') && q.length > 1) return row.tagKeys.includes(q.slice(1))
-      return row.searchable.includes(q)
+      if (q.startsWith('#') && q.length > 1) return row.tags.some(tag => fold(tag) === q.slice(1))
+      const text = this.catalog.changed.has(row.id) ? fold(row.searchable) : row.searchable
+      return text.includes(q)
     }).map(ref)
   }
 
   assertFree(id: string) {
-    if (this.ordered.some(row => fold(row.id) === fold(id))) throw new Error('此路径已存在，请换一个名称。')
+    if (this.ordered.some(row => fold(row.id) === fold(id))) throw new Notice('此路径已存在，请换一个名称。')
   }
 
   put(id: string, body: string) {
+    this.catalog.changed.add(id)
     this.rows.set(id, entry(id, body))
     this.connect()
   }
@@ -118,7 +152,11 @@ export class NoteIndex {
 
   moved(id: string, writes: Map<string, string>) {
     this.rows.delete(id)
-    for (const [path, body] of writes) this.rows.set(path, entry(path, body))
+    this.catalog.changed.delete(id)
+    for (const [path, body] of writes) {
+      this.rows.set(path, entry(path, body))
+      this.catalog.changed.add(path)
+    }
     this.connect()
   }
 }

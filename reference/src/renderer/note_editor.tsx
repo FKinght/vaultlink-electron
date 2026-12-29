@@ -18,7 +18,7 @@ function useNotebook() {
   const [error, setError] = useState('')
   const timers = useRef(new Map<string, number>())
   const ticket = useRef(0)
-  const [typing, setTyping] = useState<{ id: string; text: string; ticket: number }>()
+  const [typing, setTyping] = useState<{ id: string; text: string; ticket: number; seen: number }>()
   const accept = useCallback((next: View) => {
     setView(last => !last || next.revision > last.revision ? next : last)
   }, [])
@@ -37,7 +37,7 @@ function useNotebook() {
     return false
   }, [accept])
 
-  function schedule(id: string, sequence?: number) {
+  function schedule(id: string, sequence: number) {
     clearTimeout(timers.current.get(id))
     const timer = window.setTimeout(() => {
       timers.current.delete(id)
@@ -48,8 +48,9 @@ function useNotebook() {
 
   function input(id: string, text: string) {
     const sequence = ++ticket.current
-    setTyping({ id, text, ticket: sequence })
-    void send({ type: 'stage', id, body: text, ticket: sequence }).then(ok => {
+    const seen = typing?.id === id ? typing.seen : view!.revision
+    setTyping({ id, text, ticket: sequence, seen })
+    void send({ type: 'stage', id, body: text, ticket: sequence, seen }).then(ok => {
       if (ok) setTyping(last => last?.ticket === sequence ? undefined : last)
     })
     schedule(id, sequence)
@@ -70,7 +71,7 @@ function useNotebook() {
   }, [accept, send])
   function resume() {
     void send({ type: 'resume' }).then(ok => {
-      if (ok) for (const id of view?.dirty ?? []) schedule(id)
+      if (ok) for (const { id, ticket } of view?.autosaves ?? []) schedule(id, ticket)
     })
   }
   return { view, error, clearError: () => setError(''), send, input, typing, resume }
@@ -189,9 +190,9 @@ function Notebook() {
             <div className="page" ref={mainArea}>
               <div className="paper">
                 <h1 data-testid="title">{note.title}</h1>
-                <Tags key={note.id} note={note} send={send} disabled={blocked} />
+                <Tags key={'tags:' + note.id} note={note} send={send} disabled={blocked} />
                 {edit && !inspector ?
-                  <textarea key={note.id} spellCheck={false} autoFocus data-testid="editor"
+                  <textarea key={'editor:' + note.id} spellCheck={false} autoFocus data-testid="editor"
                     placeholder="写下正文，用 [[路径]] 链接笔记，用 #标签 归类…" aria-label="Markdown 正文"
                     value={body} onChange={e => input(note.id, e.target.value)} />
                   : <ReadBody note={note} send={send} />}

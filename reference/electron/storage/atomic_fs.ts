@@ -1,3 +1,4 @@
+import { Notice } from '../notice'
 import {
   closeSync, cpSync, existsSync, fsyncSync, lstatSync, mkdirSync,
   openSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync,
@@ -24,21 +25,21 @@ function segment(name: string) {
   if (!name || name !== name.trim() || name.endsWith('.') || name.startsWith('.') ||
       /[\\/:*?"<>|\x00-\x1f#\[\]]/.test(name) ||
       /^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\.|$)/i.test(name) || name.length > 128) {
-    throw new Error('请使用有效的相对路径，文件夹之间用 / 分隔。')
+    throw new Notice('请使用有效的相对路径，文件夹之间用 / 分隔。')
   }
   return name
 }
 
 export function newId(raw: string) {
   const id = raw.trim().replace(/\.md$/i, '').normalize('NFC')
-  if (!id || id.length > 200 || /\.md$/i.test(id)) throw new Error('请输入有效的笔记路径。')
+  if (!id || id.length > 200 || /\.md$/i.test(id)) throw new Notice('请输入有效的笔记路径。')
   return id.split('/').map(segment).join('/')
 }
 
 function checkNode(path: string, directory: boolean) {
   const stat = lstatSync(path, { throwIfNoEntry: false })
   if (stat && (stat.isSymbolicLink() || !(directory ? stat.isDirectory() : stat.isFile()))) {
-    throw new Error('目录中包含非普通文件或链接，已停止操作。')
+    throw new Notice('目录中包含非普通文件或链接，已停止操作。')
   }
   return stat !== undefined
 }
@@ -46,6 +47,13 @@ function checkNode(path: string, directory: boolean) {
 function ensure(path: string) {
   if (!checkNode(path, true)) mkdirSync(path)
   return path
+}
+
+// A Windows reader may briefly hold a handle that denies replacement.
+function retryDelay(error: unknown, attempt: number) {
+  if (process.platform !== 'win32' || attempt >= 4 ||
+      !['EPERM', 'EBUSY'].includes((error as NodeJS.ErrnoException)?.code ?? '')) throw error
+  return 4 * 2 ** attempt
 }
 
 function replace(path: string, data: string) {
@@ -59,7 +67,15 @@ function replace(path: string, data: string) {
     } finally {
       closeSync(fd)
     }
-    renameSync(tmp, path)
+    for (let attempt = 0; ; attempt++) {
+      try {
+        renameSync(tmp, path)
+        break
+      } catch (error) {
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, retryDelay(error, attempt))
+        checkNode(path, false)
+      }
+    }
   } finally {
     rmSync(tmp, { force: true })
   }
@@ -94,7 +110,7 @@ export class Profile {
   }
 
   open(name: string) {
-    if (!this.libraries().includes(name)) throw new Error('找不到该笔记库。')
+    if (!this.libraries().includes(name)) throw new Notice('找不到该笔记库。')
     const dir = name === 'vault' ? join(this.root, 'vault') : join(this.extra, segment(name))
     checkNode(dir, true)
     return new AtomicVault(dir, ensure(join(this.state, 'library-' + name)))
@@ -149,13 +165,13 @@ export class AtomicVault {
   }
 
   private writable() {
-    if (existsSync(this.journal)) throw new Error('有未完成的文件移动，请重启笔记库以恢复。')
+    if (existsSync(this.journal)) throw new Notice('有未完成的文件移动，请重启笔记库以恢复。')
   }
 
   write(id: string, body: string, create = false) {
     this.writable()
     const path = this.file(id, create)
-    if (existsSync(path) === create) throw new Error(create ? '文件已存在。' : '文件已被移动。')
+    if (existsSync(path) === create) throw new Notice(create ? '文件已存在。' : '文件已被移动。')
     replace(path, body)
   }
 
@@ -163,10 +179,13 @@ export class AtomicVault {
   // replays exactly these bytes before the next index is built.
   move(from: string, to: string, writes: Map<string, string>) {
     this.writable()
-    if (!existsSync(this.file(from)) || existsSync(this.file(to, true))) {
-      throw new Error('源文件已移动或目标已存在。')
+    if (!existsSync(this.file(from)) || existsSync(this.file(to))) {
+      throw new Notice('源文件已移动或目标已存在。')
     }
-    for (const name of writes.keys()) this.file(name)
+    // Preflight every source before the first directory or journal is created.
+    for (const name of writes.keys()) {
+      if (name !== to && !existsSync(this.file(name))) throw new Notice('引用笔记已移动。')
+    }
     const move: Move = { from, to, files: [...writes] }
     replace(this.journal, JSON.stringify(move))
     this.finish(move)
@@ -174,12 +193,14 @@ export class AtomicVault {
 
   private finish(move: Move) {
     if (move.from === move.to || !move.files.some(([id]) => id === move.to)) {
-      throw new Error('移动记录无效。')
+      throw new Notice('移动记录无效。')
     }
     for (const [id, data] of move.files) replace(this.file(id, true), data)
     rmSync(this.file(move.from), { force: true })
     rmSync(this.journal)
   }
+
+  read(id: string) { return readFileSync(this.file(id), 'utf8') }
 
   drafts() { return readJson<Recovery>(this.recovery) }
 

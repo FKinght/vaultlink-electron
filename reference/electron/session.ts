@@ -1,3 +1,5 @@
+import { TagEdits } from './tag_edits'
+import { Notice } from './notice'
 import type { Command, View } from '../shared/protocol'
 import { AtomicVault, newId, Profile, type Recovery } from './storage/atomic_fs'
 import { changeTag } from './storage/markdown'
@@ -20,6 +22,7 @@ export class Session {
   private recovery?: Recovery
   private retained = new Set<string>()
   private closing = false
+  private tags = new TagEdits()
 
   constructor(private profile: Profile) {
     this.open(profile.lastLibrary())
@@ -32,6 +35,7 @@ export class Session {
     this.profile.remember(name)
     this.storage = storage
     this.library = name
+    this.tags = new TagEdits()
     this.index = index
     this.recovery = recovery
     this.retained.clear()
@@ -45,6 +49,8 @@ export class Session {
       total: this.index.size, tags: this.index.tags, filter: this.filter, query: this.query,
       note: this.active ? this.index.describe(this.active, this.pending.get(this.active)?.body) : null,
       results: this.index.search(this.query, this.filter), dirty: [...this.pending.keys()],
+      autosaves: Array.from(this.pending, ([id, draft]) => ({ id, ticket: draft.ticket }))
+        .filter(item => item.ticket > 0),
       closing: this.closing, recovery: this.recovery?.items.map(item => item.id) ?? [],
     }
   }
@@ -78,8 +84,8 @@ export class Session {
   private restore() {
     if (!this.recovery) return
     for (const draft of this.recovery.items) {
-      if (this.index.get(draft.id).body !== draft.base) {
-        throw new Error('原笔记已在磁盘上更改。为免覆盖，已保留恢复文件。')
+      if (this.index.get(draft.id).body !== draft.base || this.storage.read(draft.id) !== draft.base) {
+        throw new Notice('原笔记已在磁盘上更改。为免覆盖，已保留恢复文件。')
       }
     }
     for (const draft of this.recovery.items) {
@@ -104,7 +110,7 @@ export class Session {
       if (action.type === 'exit') {
         if (action.mode === 'save') this.flush()
         else if (action.mode === 'keep') this.journal(this.pending.keys())
-        else throw new Error('请选择保存方式。')
+        else throw new Notice('请选择保存方式。')
         return 'exit'
       }
       return 'view'
@@ -143,17 +149,20 @@ export class Session {
         const writes = this.index.planMove(action.id, next)
         this.storage.move(action.id, next, writes)
         this.index.moved(action.id, writes)
+        this.tags.forget(action.id)
         this.active = next
         this.query = this.filter = ''
         break
       }
       case 'stage': {
         const saved = this.index.get(action.id)
-        if (typeof action.body !== 'string' || !Number.isSafeInteger(action.ticket)) {
-          throw new Error('无法识别笔记内容。')
+        if (typeof action.body !== 'string' || !Number.isSafeInteger(action.ticket) || action.ticket < 1 ||
+            !Number.isSafeInteger(action.seen) || action.seen < 0 || action.seen > this.revision) {
+          throw new Notice('无法识别笔记内容。')
         }
-        if (saved.body === action.body) this.release(action.id)
-        else this.pending.set(action.id, { body: action.body, ticket: action.ticket })
+        const body = this.tags.merge(action.id, action.body, action.seen)
+        if (saved.body === body) this.release(action.id)
+        else this.pending.set(action.id, { body, ticket: action.ticket })
         break
       }
       case 'save':
@@ -164,13 +173,14 @@ export class Session {
         const body = changeTag(current, action.tag, action.add)
         this.storage.write(action.id, body)
         this.index.put(action.id, body)
+        this.tags.record(action.id, action.tag, action.add, this.revision + 1)
         this.release(action.id)
         if (!this.index.tags.some(t => t.label === this.filter)) this.filter = ''
         break
       }
       case 'search': this.query = action.value.slice(0, 256); break
       case 'filter': this.filter = action.value.normalize('NFC'); break
-      default: throw new Error('无法执行此操作。')
+      default: throw new Notice('无法执行此操作。')
     }
     return 'view'
   }

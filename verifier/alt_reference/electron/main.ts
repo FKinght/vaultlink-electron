@@ -1,3 +1,4 @@
+import { Notice } from './notice'
 import { CommandQueue } from './command_queue'
 import { app, BrowserWindow, ipcMain, Menu, session } from 'electron'
 import { mkdirSync, mkdtempSync } from 'node:fs'
@@ -63,7 +64,7 @@ function makeWindow(compact: boolean) {
 const commands = new CommandQueue()
 const delayed = new Map<string, NodeJS.Timeout>()
 
-function arm(id: string, ticket?: number) {
+function arm(id: string, ticket: number) {
   clearTimeout(delayed.get(id))
   delayed.set(id, setTimeout(() => {
     delayed.delete(id)
@@ -81,7 +82,7 @@ async function route(sender: Electron.WebContents, command: Command): Promise<Re
     const other = sender === main?.webContents ? inspector : main
     if (sender !== main?.webContents && (sender !== inspector?.webContents ||
       !['get', 'tag', 'filter', 'select', 'search'].includes(command.type))) {
-      throw new Error('当前窗口无权执行此操作。')
+      throw new Notice('当前窗口无权执行此操作。')
     }
     const transition = await library.apply(command)
     if (command.type === 'close' || transition === 'exit') {
@@ -98,13 +99,13 @@ async function route(sender: Electron.WebContents, command: Command): Promise<Re
     }
     const view = library.view()
     if (!view.closing && command.type === 'stage') arm(command.id, command.ticket)
-    if (command.type === 'resume') for (const id of view.dirty) arm(id)
+    if (command.type === 'resume') for (const { id, ticket } of view.autosaves) arm(id, ticket)
     if (command.type !== 'get' && other && !other.isDestroyed()) {
       other.webContents.send('vault:view', view)
     }
     return { ok: true, view }
   } catch (error) {
-    const message = error instanceof Error && !('code' in error) ? error.message : '操作失败，请检查笔记库读写权限。'
+    const message = error instanceof Notice ? error.message : '操作失败，请检查笔记库读写权限。'
     return { ok: false, message }
   }
 }

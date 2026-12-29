@@ -1,3 +1,5 @@
+import { TagEdits } from './tag_edits'
+import { Notice } from './notice'
 import type { Command, View } from '../shared/protocol'
 import { AtomicVault, newId, Profile, type Draft, type Recovery } from './storage/atomic_fs'
 import { changeTag } from './storage/markdown'
@@ -23,6 +25,7 @@ export class Session {
   private changes: Change[] = []
   private recovery?: Recovery
   private closing = false
+  private tags = new TagEdits()
 
   constructor(private readonly profile: Profile) {
     this.use(profile.lastLibrary())
@@ -34,6 +37,7 @@ export class Session {
     const recovery = db.drafts()
     this.profile.remember(name)
     this.library = name
+    this.tags = new TagEdits()
     this.database = db
     this.catalog = catalog
     this.current = catalog.first
@@ -49,6 +53,7 @@ export class Session {
       query, filter, library, closing, revision: ++this.counter, total: catalog.size,
       libraries: this.profile.libraries(), tags: catalog.tags,
       results: catalog.search(query, filter), dirty: this.changes.map(c => c.id),
+      autosaves: this.changes.filter(c => c.ticket > 0).map(({ id, ticket }) => ({ id, ticket })),
       recovery: this.recovery?.items.map(c => c.id) ?? [],
       note: current ? catalog.describe(current, this.pending(current)?.body) : null,
     }
@@ -89,14 +94,15 @@ export class Session {
       if (command.type !== 'exit') return 'view'
       if (command.mode === 'keep') this.retain(true)
       else if (command.mode === 'save') await this.commitAll()
-      else throw new Error('请选择保存方式。')
+      else throw new Notice('请选择保存方式。')
       return 'exit'
     }
     if (this.recovery) {
       if (command.type === 'restore') {
         const { active, items } = this.recovery
-        if (items.some(item => this.catalog.get(item.id).body !== item.base)) {
-          throw new Error('原文已更改，恢复文件将保留在磁盘上。')
+        if (items.some(item => this.catalog.get(item.id).body !== item.base ||
+            this.database.read(item.id) !== item.base)) {
+          throw new Notice('原文已更改，恢复文件将保留在磁盘上。')
         }
         this.changes = items.map(item => ({ ...item, recovered: true, ticket: 0 }))
         this.current = this.pending(active) ? active : items[0].id
@@ -133,14 +139,17 @@ export class Session {
         const plan = this.catalog.planMove(command.id, id)
         await this.database.move(command.id, id, plan)
         this.catalog.moved(command.id, plan)
+        this.tags.forget(command.id)
         this.current = id
         this.query = this.filter = ''
         break
       }
       case 'stage': {
-        const { id, body, ticket } = command
+        const { id, ticket, seen } = command
         const base = this.catalog.get(id).body
-        if (typeof body !== 'string' || !Number.isSafeInteger(ticket)) throw new Error('无效的笔记内容。')
+        if (typeof command.body !== 'string' || !Number.isSafeInteger(ticket) || ticket < 1 ||
+            !Number.isSafeInteger(seen) || seen < 0 || seen > this.counter) throw new Notice('无效的笔记内容。')
+        const body = this.tags.merge(id, command.body, seen)
         const prior = this.pending(id)
         if (body === base) this.forget(id)
         else if (prior) Object.assign(prior, { body, ticket })
@@ -158,12 +167,13 @@ export class Session {
         const { id, tag, add } = command
         const original = this.pending(id) ?? this.catalog.get(id)
         await this.commit(id, changeTag(original.body, tag, add))
+        this.tags.record(id, tag, add, this.counter + 1)
         if (!this.catalog.tags.some(t => t.label === this.filter)) this.filter = ''
         break
       }
       case 'search': this.query = command.value.slice(0, 256); break
       case 'filter': this.filter = command.value.normalize(); break
-      default: throw new Error('无法执行此操作。')
+      default: throw new Notice('无法执行此操作。')
     }
     return 'view'
   }

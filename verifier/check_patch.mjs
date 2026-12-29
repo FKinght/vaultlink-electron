@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import {
-  cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync,
+  cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync,
 } from 'node:fs'
-import { basename, dirname, join, resolve } from 'node:path'
+import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
+import { diagnostic, removeScratch } from './lifecycle.mjs'
 
 const here = import.meta.dirname
 const base = join(here, '.local')
@@ -67,9 +68,15 @@ try {
   const result = JSON.parse(readFileSync(out, 'utf8'))
   assert.equal(result.status, 'PASS')
   assert.equal(result.passed, 7)
+} catch (error) {
+  if (process.env.VAULTLINK_DEBUG === '1') console.error(error)
+  console.error('Patch, build or verification failed | ' + diagnostic(error))
+  process.exitCode = error.code === 'ERR_ASSERTION' && error.actual === 1 ? 1 : 2
 } finally {
-  if (dirname(realpathSync(copy)) !== realpathSync(base) || !basename(copy).startsWith('patched-')) {
-    throw new Error('Refusing to clean an unexpected directory')
+  try {
+    await removeScratch(base, copy, 'patched-')
+  } catch (error) {
+    console.error('Patch cleanup failure | ' + diagnostic(error))
+    process.exitCode = 2
   }
-  rmSync(copy, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
 }
