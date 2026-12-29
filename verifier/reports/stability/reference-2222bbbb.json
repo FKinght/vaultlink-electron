@@ -1,0 +1,188 @@
+{
+  "schema": 2,
+  "seed": "2222bbbb",
+  "started": "2026-12-29T14:21:22.761Z",
+  "screenshotHashes": {},
+  "runtime": {
+    "node": "v24.22.1",
+    "platform": "win32",
+    "arch": "x64",
+    "electron": "45.8.2",
+    "playwright": "1.66.1"
+  },
+  "cases": [
+    {
+      "id": "TC-01",
+      "label": "create / edit / search / switch vaults",
+      "status": "PASS",
+      "launches": 1,
+      "durationMs": 1524.3,
+      "metrics": {
+        "sampleNotes": 10,
+        "linkedCreateRejected": true,
+        "intersection": true,
+        "vaults": 2
+      },
+      "events": {
+        "consoleErrors": 0,
+        "pageErrors": 0,
+        "externalRequests": 0,
+        "crashes": 0
+      },
+      "screenshots": []
+    },
+    {
+      "id": "TC-02",
+      "label": "move / rewrite / backlinks",
+      "status": "PASS",
+      "launches": 2,
+      "durationMs": 2295.8,
+      "metrics": {
+        "linkedMoveRejected": true,
+        "inboundExpected": 4,
+        "inboundShown": 4,
+        "differentFiles": 0,
+        "linkedSourceRejected": true,
+        "moves": 2
+      },
+      "events": {
+        "consoleErrors": 0,
+        "pageErrors": 0,
+        "externalRequests": 0,
+        "crashes": 0
+      },
+      "screenshots": []
+    },
+    {
+      "id": "TC-03",
+      "label": "cold Unicode search",
+      "status": "PASS",
+      "launches": 2,
+      "durationMs": 1811.4,
+      "metrics": {
+        "coldQueries": 7,
+        "missed": []
+      },
+      "events": {
+        "consoleErrors": 0,
+        "pageErrors": 0,
+        "externalRequests": 0,
+        "crashes": 0
+      },
+      "screenshots": []
+    },
+    {
+      "id": "TC-04",
+      "label": "rapid autosave isolation",
+      "status": "PASS",
+      "launches": 2,
+      "durationMs": 3238.1,
+      "metrics": {
+        "layoutChecks": 7,
+        "maxTagBars": 1,
+        "fiveEditsMs": 411,
+        "slowestSwitchMs": 92.5,
+        "correctFiles": 6,
+        "sentinelIntact": true
+      },
+      "events": {
+        "consoleErrors": 0,
+        "pageErrors": 0,
+        "externalRequests": 0,
+        "crashes": 0
+      },
+      "screenshots": []
+    },
+    {
+      "id": "TC-05",
+      "label": "bidirectional window sync",
+      "status": "PASS",
+      "launches": 1,
+      "durationMs": 1454.5,
+      "metrics": {
+        "mainTagMs": 22.7,
+        "previewFilterMs": 14.1,
+        "previewTagMs": 45,
+        "mainFilterMs": 10.5,
+        "removeTagMs": 35.2,
+        "simultaneousMs": 31,
+        "textAndTagMs": 24.4
+      },
+      "events": {
+        "consoleErrors": 0,
+        "pageErrors": 0,
+        "externalRequests": 0,
+        "crashes": 0
+      },
+      "screenshots": []
+    },
+    {
+      "id": "TC-06",
+      "label": "close / cancel / keep / restore",
+      "status": "PASS",
+      "launches": 5,
+      "durationMs": 6348.7,
+      "metrics": {
+        "layoutChecks": 3,
+        "maxTagBars": 1,
+        "recoveredNotes": 2,
+        "noStaleRecovery": true,
+        "conflictProtected": true
+      },
+      "events": {
+        "consoleErrors": 0,
+        "pageErrors": 0,
+        "externalRequests": 0,
+        "crashes": 0
+      },
+      "screenshots": []
+    },
+    {
+      "id": "TC-07",
+      "label": "1,000 notes / search / scroll",
+      "status": "PASS",
+      "launches": 1,
+      "durationMs": 2205.9,
+      "metrics": {
+        "firstResultsMs": 474.3,
+        "readyMs": 786.7,
+        "presentationMs": 312.4,
+        "scrollMs": 123.4,
+        "frameIntervalsMs": [
+          12.3,
+          4.4,
+          5.5,
+          5.5,
+          5.5,
+          5.6,
+          5.5,
+          5.7,
+          5.5,
+          5.5,
+          5.6,
+          5.5,
+          5.6,
+          5.6,
+          5.6,
+          5.5
+        ],
+        "maxFrameMs": 12.3,
+        "openMs": 41.8,
+        "searches": 9,
+        "medianSearchMs": 21.7,
+        "maxSearchMs": 29.4
+      },
+      "events": {
+        "consoleErrors": 0,
+        "pageErrors": 0,
+        "externalRequests": 0,
+        "crashes": 0
+      },
+      "screenshots": []
+    }
+  ],
+  "passed": 7,
+  "status": "PASS",
+  "cleanupErrors": [],
+  "finished": "2026-12-29T14:21:41.755Z"
+}

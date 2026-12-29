@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "seed": "f2d7150d",
-  "started": "2026-12-29T08:24:32.982Z",
+  "seed": "75101796",
+  "started": "2026-12-29T14:16:13.031Z",
   "samples": [
     {
       "name": "workspace",
@@ -18,9 +18,10 @@
       "typecheck": 0,
       "build": 0,
       "report": {
-        "schema": 1,
-        "seed": "f2d7150d",
-        "started": "2026-12-29T08:24:36.355Z",
+        "schema": 2,
+        "seed": "75101796",
+        "started": "2026-12-29T14:16:16.969Z",
+        "screenshotHashes": {},
         "runtime": {
           "node": "v24.22.1",
           "platform": "win32",
@@ -34,9 +35,11 @@
             "label": "create / edit / search / switch vaults",
             "status": "PASS",
             "launches": 1,
-            "durationMs": 1111.6,
+            "durationMs": 1249,
             "metrics": {
               "sampleNotes": 10,
+              "linkedCreateRejected": true,
+              "intersection": true,
               "vaults": 2
             },
             "events": {
@@ -52,8 +55,9 @@
             "label": "move / rewrite / backlinks",
             "status": "FAIL",
             "launches": 1,
-            "durationMs": 938.1,
+            "durationMs": 1008.8,
             "metrics": {
+              "linkedMoveRejected": true,
               "inboundExpected": 4,
               "inboundShown": 0,
               "differentFiles": 4
@@ -73,11 +77,10 @@
             "label": "cold Unicode search",
             "status": "FAIL",
             "launches": 2,
-            "durationMs": 6142.3,
+            "durationMs": 5493.7,
             "metrics": {
               "coldQueries": 7,
               "missed": [
-                1,
                 2,
                 3,
                 4,
@@ -101,10 +104,12 @@
             "label": "rapid autosave isolation",
             "status": "FAIL",
             "launches": 1,
-            "durationMs": 3896.5,
+            "durationMs": 3966.1,
             "metrics": {
-              "fiveEditsMs": 247.7,
-              "slowestSwitchMs": 60.2,
+              "layoutChecks": 6,
+              "maxTagBars": 1,
+              "fiveEditsMs": 302.7,
+              "slowestSwitchMs": 65.6,
               "correctFiles": 0,
               "sentinelIntact": false
             },
@@ -123,9 +128,9 @@
             "label": "bidirectional window sync",
             "status": "FAIL",
             "launches": 1,
-            "durationMs": 1332.8,
+            "durationMs": 1400.6,
             "metrics": {
-              "mainTagMs": 510.2
+              "mainTagMs": 528.9
             },
             "events": {
               "consoleErrors": 0,
@@ -142,7 +147,7 @@
             "label": "close / cancel / keep / restore",
             "status": "FAIL",
             "launches": 1,
-            "durationMs": 623.1,
+            "durationMs": 667.8,
             "metrics": {},
             "events": {
               "consoleErrors": 0,
@@ -159,15 +164,35 @@
             "label": "1,000 notes / search / scroll",
             "status": "PASS",
             "launches": 1,
-            "durationMs": 1608.4,
+            "durationMs": 1774.5,
             "metrics": {
-              "readyMs": 567.8,
-              "scrollMs": 118.8,
-              "maxFrameMs": 11.7,
-              "openMs": 27.7,
+              "firstResultsMs": 298.1,
+              "readyMs": 652,
+              "presentationMs": 353.9,
+              "scrollMs": 122.3,
+              "frameIntervalsMs": [
+                5.7,
+                5.5,
+                5.5,
+                5.6,
+                5.5,
+                5.5,
+                5.7,
+                5.5,
+                5.6,
+                5.5,
+                5.6,
+                5.6,
+                5.5,
+                5.6,
+                5.5,
+                5.6
+              ],
+              "maxFrameMs": 5.7,
+              "openMs": 33,
               "searches": 9,
-              "medianSearchMs": 8.5,
-              "maxSearchMs": 19
+              "medianSearchMs": 12.8,
+              "maxSearchMs": 48.3
             },
             "events": {
               "consoleErrors": 0,
@@ -180,7 +205,8 @@
         ],
         "passed": 2,
         "status": "FAIL",
-        "finished": "2026-12-29T08:24:52.009Z"
+        "cleanupErrors": [],
+        "finished": "2026-12-29T14:16:32.630Z"
       }
     },
     {
@@ -195,9 +221,10 @@
       "typecheck": 0,
       "build": 0,
       "report": {
-        "schema": 1,
-        "seed": "f2d7150d",
-        "started": "2026-12-29T08:24:55.804Z",
+        "schema": 2,
+        "seed": "75101796",
+        "started": "2026-12-29T14:16:36.486Z",
+        "screenshotHashes": {},
         "runtime": {
           "node": "v24.22.1",
           "platform": "win32",
@@ -211,9 +238,11 @@
             "label": "create / edit / search / switch vaults",
             "status": "PASS",
             "launches": 1,
-            "durationMs": 1095.6,
+            "durationMs": 1250.9,
             "metrics": {
               "sampleNotes": 10,
+              "linkedCreateRejected": true,
+              "intersection": true,
               "vaults": 2
             },
             "events": {
@@ -229,8 +258,9 @@
             "label": "move / rewrite / backlinks",
             "status": "FAIL",
             "launches": 1,
-            "durationMs": 921.3,
+            "durationMs": 1095.3,
             "metrics": {
+              "linkedMoveRejected": true,
               "inboundExpected": 4,
               "inboundShown": 0,
               "differentFiles": 4
@@ -250,11 +280,10 @@
             "label": "cold Unicode search",
             "status": "FAIL",
             "launches": 2,
-            "durationMs": 6034.9,
+            "durationMs": 5562.8,
             "metrics": {
               "coldQueries": 7,
               "missed": [
-                1,
                 2,
                 3,
                 4,
@@ -278,10 +307,12 @@
             "label": "rapid autosave isolation",
             "status": "PASS",
             "launches": 2,
-            "durationMs": 2717.3,
+            "durationMs": 2910.7,
             "metrics": {
-              "fiveEditsMs": 268.9,
-              "slowestSwitchMs": 66.6,
+              "layoutChecks": 7,
+              "maxTagBars": 1,
+              "fiveEditsMs": 294.8,
+              "slowestSwitchMs": 67.2,
               "correctFiles": 6,
               "sentinelIntact": true
             },
@@ -298,14 +329,15 @@
             "label": "bidirectional window sync",
             "status": "PASS",
             "launches": 1,
-            "durationMs": 1042,
+            "durationMs": 1239.7,
             "metrics": {
-              "mainTagMs": 14.5,
-              "previewFilterMs": 10.6,
-              "previewTagMs": 12.6,
-              "mainFilterMs": 10.3,
-              "removeTagMs": 21.9,
-              "simultaneousMs": 22
+              "mainTagMs": 22.1,
+              "previewFilterMs": 13.1,
+              "previewTagMs": 17.5,
+              "mainFilterMs": 14.5,
+              "removeTagMs": 31.7,
+              "simultaneousMs": 77.6,
+              "textAndTagMs": 25.9
             },
             "events": {
               "consoleErrors": 0,
@@ -319,11 +351,14 @@
             "id": "TC-06",
             "label": "close / cancel / keep / restore",
             "status": "PASS",
-            "launches": 3,
-            "durationMs": 2757.8,
+            "launches": 5,
+            "durationMs": 5734.9,
             "metrics": {
+              "layoutChecks": 3,
+              "maxTagBars": 1,
               "recoveredNotes": 2,
-              "noStaleRecovery": true
+              "noStaleRecovery": true,
+              "conflictProtected": true
             },
             "events": {
               "consoleErrors": 0,
@@ -338,15 +373,35 @@
             "label": "1,000 notes / search / scroll",
             "status": "PASS",
             "launches": 1,
-            "durationMs": 1481.1,
+            "durationMs": 1477.6,
             "metrics": {
-              "readyMs": 644.2,
-              "scrollMs": 116.8,
-              "maxFrameMs": 5.7,
-              "openMs": 25.4,
+              "firstResultsMs": 315.4,
+              "readyMs": 635.3,
+              "presentationMs": 319.9,
+              "scrollMs": 118,
+              "frameIntervalsMs": [
+                5.5,
+                5.6,
+                5.6,
+                5.6,
+                5.4,
+                5.6,
+                5.6,
+                5.5,
+                5.6,
+                5.6,
+                5.5,
+                5.5,
+                5.6,
+                5.6,
+                5.5,
+                5.5
+              ],
+              "maxFrameMs": 5.6,
+              "openMs": 33.9,
               "searches": 9,
-              "medianSearchMs": 8.8,
-              "maxSearchMs": 19.1
+              "medianSearchMs": 14.9,
+              "maxSearchMs": 24.3
             },
             "events": {
               "consoleErrors": 0,
@@ -359,7 +414,8 @@
         ],
         "passed": 5,
         "status": "FAIL",
-        "finished": "2026-12-29T08:25:11.857Z"
+        "cleanupErrors": [],
+        "finished": "2026-12-29T14:16:55.863Z"
       }
     },
     {
@@ -373,9 +429,10 @@
       "typecheck": 0,
       "build": 0,
       "report": {
-        "schema": 1,
-        "seed": "f2d7150d",
-        "started": "2026-12-29T08:25:15.664Z",
+        "schema": 2,
+        "seed": "75101796",
+        "started": "2026-12-29T14:16:59.685Z",
+        "screenshotHashes": {},
         "runtime": {
           "node": "v24.22.1",
           "platform": "win32",
@@ -389,9 +446,11 @@
             "label": "create / edit / search / switch vaults",
             "status": "PASS",
             "launches": 1,
-            "durationMs": 1272.5,
+            "durationMs": 1320,
             "metrics": {
               "sampleNotes": 10,
+              "linkedCreateRejected": true,
+              "intersection": true,
               "vaults": 2
             },
             "events": {
@@ -407,7 +466,7 @@
             "label": "move / rewrite / backlinks",
             "status": "FAIL",
             "launches": 1,
-            "durationMs": 678.4,
+            "durationMs": 699.5,
             "metrics": {},
             "events": {
               "consoleErrors": 0,
@@ -424,7 +483,7 @@
             "label": "cold Unicode search",
             "status": "PASS",
             "launches": 2,
-            "durationMs": 1475.6,
+            "durationMs": 1512.2,
             "metrics": {
               "coldQueries": 7,
               "missed": []
@@ -442,10 +501,12 @@
             "label": "rapid autosave isolation",
             "status": "PASS",
             "launches": 2,
-            "durationMs": 2809.2,
+            "durationMs": 2937.8,
             "metrics": {
-              "fiveEditsMs": 316,
-              "slowestSwitchMs": 90.4,
+              "layoutChecks": 7,
+              "maxTagBars": 1,
+              "fiveEditsMs": 311.5,
+              "slowestSwitchMs": 91.6,
               "correctFiles": 6,
               "sentinelIntact": true
             },
@@ -462,14 +523,15 @@
             "label": "bidirectional window sync",
             "status": "PASS",
             "launches": 1,
-            "durationMs": 982.4,
+            "durationMs": 10928.1,
             "metrics": {
-              "mainTagMs": 12.1,
-              "previewFilterMs": 8.8,
-              "previewTagMs": 11.2,
-              "mainFilterMs": 7.3,
-              "removeTagMs": 17.7,
-              "simultaneousMs": 17.7
+              "mainTagMs": 72.6,
+              "previewFilterMs": 11.4,
+              "previewTagMs": 11.3,
+              "mainFilterMs": 8.2,
+              "removeTagMs": 16.6,
+              "simultaneousMs": 99.1,
+              "textAndTagMs": 71.7
             },
             "events": {
               "consoleErrors": 0,
@@ -483,11 +545,14 @@
             "id": "TC-06",
             "label": "close / cancel / keep / restore",
             "status": "PASS",
-            "launches": 3,
-            "durationMs": 2897.9,
+            "launches": 5,
+            "durationMs": 5625.5,
             "metrics": {
+              "layoutChecks": 3,
+              "maxTagBars": 1,
               "recoveredNotes": 2,
-              "noStaleRecovery": true
+              "noStaleRecovery": true,
+              "conflictProtected": true
             },
             "events": {
               "consoleErrors": 0,
@@ -502,15 +567,35 @@
             "label": "1,000 notes / search / scroll",
             "status": "PASS",
             "launches": 1,
-            "durationMs": 1507.4,
+            "durationMs": 1298.6,
             "metrics": {
-              "readyMs": 375.5,
-              "scrollMs": 324.7,
-              "maxFrameMs": 216.7,
-              "openMs": 32.7,
+              "firstResultsMs": 341.5,
+              "readyMs": 655.9,
+              "presentationMs": 314.4,
+              "scrollMs": 110.2,
+              "frameIntervalsMs": [
+                5.6,
+                5.6,
+                5.6,
+                5.5,
+                5.5,
+                5.6,
+                5.6,
+                5.5,
+                5.6,
+                5.4,
+                5.7,
+                5.5,
+                5.6,
+                5.5,
+                5.7,
+                5.4
+              ],
+              "maxFrameMs": 5.7,
+              "openMs": 26.4,
               "searches": 9,
-              "medianSearchMs": 9.4,
-              "maxSearchMs": 22.4
+              "medianSearchMs": 8.6,
+              "maxSearchMs": 15.8
             },
             "events": {
               "consoleErrors": 0,
@@ -523,7 +608,8 @@
         ],
         "passed": 6,
         "status": "FAIL",
-        "finished": "2026-12-29T08:25:27.288Z"
+        "cleanupErrors": [],
+        "finished": "2026-12-29T14:17:24.078Z"
       }
     },
     {
@@ -535,9 +621,10 @@
       "typecheck": 0,
       "build": 0,
       "report": {
-        "schema": 1,
-        "seed": "f2d7150d",
-        "started": "2026-12-29T08:25:31.160Z",
+        "schema": 2,
+        "seed": "75101796",
+        "started": "2026-12-29T14:17:27.819Z",
+        "screenshotHashes": {},
         "runtime": {
           "node": "v24.22.1",
           "platform": "win32",
@@ -551,9 +638,11 @@
             "label": "create / edit / search / switch vaults",
             "status": "PASS",
             "launches": 1,
-            "durationMs": 1083,
+            "durationMs": 1295.5,
             "metrics": {
               "sampleNotes": 10,
+              "linkedCreateRejected": true,
+              "intersection": true,
               "vaults": 2
             },
             "events": {
@@ -569,11 +658,13 @@
             "label": "move / rewrite / backlinks",
             "status": "PASS",
             "launches": 2,
-            "durationMs": 2511.3,
+            "durationMs": 1949,
             "metrics": {
+              "linkedMoveRejected": true,
               "inboundExpected": 4,
               "inboundShown": 4,
               "differentFiles": 0,
+              "linkedSourceRejected": true,
               "moves": 2
             },
             "events": {
@@ -589,7 +680,7 @@
             "label": "cold Unicode search",
             "status": "PASS",
             "launches": 2,
-            "durationMs": 1554.9,
+            "durationMs": 1610.7,
             "metrics": {
               "coldQueries": 7,
               "missed": []
@@ -607,10 +698,12 @@
             "label": "rapid autosave isolation",
             "status": "PASS",
             "launches": 2,
-            "durationMs": 2873.5,
+            "durationMs": 2957.9,
             "metrics": {
-              "fiveEditsMs": 293,
-              "slowestSwitchMs": 79.2,
+              "layoutChecks": 7,
+              "maxTagBars": 1,
+              "fiveEditsMs": 299.1,
+              "slowestSwitchMs": 66.7,
               "correctFiles": 6,
               "sentinelIntact": true
             },
@@ -627,14 +720,15 @@
             "label": "bidirectional window sync",
             "status": "PASS",
             "launches": 1,
-            "durationMs": 1038.2,
+            "durationMs": 1168.5,
             "metrics": {
-              "mainTagMs": 17.2,
-              "previewFilterMs": 14.8,
-              "previewTagMs": 15.5,
-              "mainFilterMs": 10.4,
-              "removeTagMs": 29.3,
-              "simultaneousMs": 19.8
+              "mainTagMs": 14.7,
+              "previewFilterMs": 11.8,
+              "previewTagMs": 16.6,
+              "mainFilterMs": 9.7,
+              "removeTagMs": 21.4,
+              "simultaneousMs": 18.7,
+              "textAndTagMs": 36.1
             },
             "events": {
               "consoleErrors": 0,
@@ -648,11 +742,14 @@
             "id": "TC-06",
             "label": "close / cancel / keep / restore",
             "status": "PASS",
-            "launches": 3,
-            "durationMs": 2951.8,
+            "launches": 5,
+            "durationMs": 5854.2,
             "metrics": {
+              "layoutChecks": 3,
+              "maxTagBars": 1,
               "recoveredNotes": 2,
-              "noStaleRecovery": true
+              "noStaleRecovery": true,
+              "conflictProtected": true
             },
             "events": {
               "consoleErrors": 0,
@@ -667,15 +764,35 @@
             "label": "1,000 notes / search / scroll",
             "status": "PASS",
             "launches": 1,
-            "durationMs": 1450.6,
+            "durationMs": 1351.2,
             "metrics": {
-              "readyMs": 638.1,
-              "scrollMs": 113.5,
+              "firstResultsMs": 380.4,
+              "readyMs": 675.4,
+              "presentationMs": 295,
+              "scrollMs": 113.8,
+              "frameIntervalsMs": [
+                5.7,
+                5.5,
+                5.6,
+                5.6,
+                5.5,
+                5.5,
+                5.6,
+                5.6,
+                5.6,
+                5.5,
+                5.6,
+                5.5,
+                5.6,
+                5.5,
+                5.6,
+                5.6
+              ],
               "maxFrameMs": 5.7,
-              "openMs": 28.1,
+              "openMs": 33.3,
               "searches": 9,
-              "medianSearchMs": 7.9,
-              "maxSearchMs": 20.4
+              "medianSearchMs": 7.6,
+              "maxSearchMs": 18
             },
             "events": {
               "consoleErrors": 0,
@@ -688,7 +805,8 @@
         ],
         "passed": 7,
         "status": "PASS",
-        "finished": "2026-12-29T08:25:44.625Z"
+        "cleanupErrors": [],
+        "finished": "2026-12-29T14:17:44.070Z"
       }
     },
     {
@@ -700,9 +818,10 @@
       "typecheck": 0,
       "build": 0,
       "report": {
-        "schema": 1,
-        "seed": "f2d7150d",
-        "started": "2026-12-29T08:26:00.561Z",
+        "schema": 2,
+        "seed": "75101796",
+        "started": "2026-12-29T14:18:00.173Z",
+        "screenshotHashes": {},
         "runtime": {
           "node": "v24.22.1",
           "platform": "win32",
@@ -716,9 +835,11 @@
             "label": "create / edit / search / switch vaults",
             "status": "PASS",
             "launches": 1,
-            "durationMs": 1526.4,
+            "durationMs": 1442.4,
             "metrics": {
               "sampleNotes": 10,
+              "linkedCreateRejected": true,
+              "intersection": true,
               "vaults": 2
             },
             "events": {
@@ -734,11 +855,13 @@
             "label": "move / rewrite / backlinks",
             "status": "PASS",
             "launches": 2,
-            "durationMs": 1868.3,
+            "durationMs": 2044.5,
             "metrics": {
+              "linkedMoveRejected": true,
               "inboundExpected": 4,
               "inboundShown": 4,
               "differentFiles": 0,
+              "linkedSourceRejected": true,
               "moves": 2
             },
             "events": {
@@ -754,7 +877,7 @@
             "label": "cold Unicode search",
             "status": "PASS",
             "launches": 2,
-            "durationMs": 1646,
+            "durationMs": 1655,
             "metrics": {
               "coldQueries": 7,
               "missed": []
@@ -772,10 +895,12 @@
             "label": "rapid autosave isolation",
             "status": "PASS",
             "launches": 2,
-            "durationMs": 2966.5,
+            "durationMs": 3030.6,
             "metrics": {
-              "fiveEditsMs": 291.9,
-              "slowestSwitchMs": 71.4,
+              "layoutChecks": 7,
+              "maxTagBars": 1,
+              "fiveEditsMs": 307.5,
+              "slowestSwitchMs": 80.6,
               "correctFiles": 6,
               "sentinelIntact": true
             },
@@ -792,14 +917,15 @@
             "label": "bidirectional window sync",
             "status": "PASS",
             "launches": 1,
-            "durationMs": 1207.7,
+            "durationMs": 1189.7,
             "metrics": {
-              "mainTagMs": 30.2,
-              "previewFilterMs": 10.4,
-              "previewTagMs": 15.1,
-              "mainFilterMs": 8.3,
-              "removeTagMs": 33,
-              "simultaneousMs": 24.1
+              "mainTagMs": 37,
+              "previewFilterMs": 11.5,
+              "previewTagMs": 11.1,
+              "mainFilterMs": 9.3,
+              "removeTagMs": 40.3,
+              "simultaneousMs": 26.5,
+              "textAndTagMs": 20.5
             },
             "events": {
               "consoleErrors": 0,
@@ -813,11 +939,14 @@
             "id": "TC-06",
             "label": "close / cancel / keep / restore",
             "status": "PASS",
-            "launches": 3,
-            "durationMs": 3011.4,
+            "launches": 5,
+            "durationMs": 6137.8,
             "metrics": {
+              "layoutChecks": 3,
+              "maxTagBars": 1,
               "recoveredNotes": 2,
-              "noStaleRecovery": true
+              "noStaleRecovery": true,
+              "conflictProtected": true
             },
             "events": {
               "consoleErrors": 0,
@@ -832,15 +961,35 @@
             "label": "1,000 notes / search / scroll",
             "status": "PASS",
             "launches": 1,
-            "durationMs": 1506.8,
+            "durationMs": 1963.3,
             "metrics": {
-              "readyMs": 588.2,
-              "scrollMs": 114,
-              "maxFrameMs": 12,
-              "openMs": 27.7,
+              "firstResultsMs": 453.9,
+              "readyMs": 794.5,
+              "presentationMs": 340.6,
+              "scrollMs": 113.5,
+              "frameIntervalsMs": [
+                5.6,
+                5.4,
+                5.6,
+                5.7,
+                5.3,
+                5.6,
+                5.6,
+                5.5,
+                5.6,
+                5.6,
+                5.6,
+                5.5,
+                5.5,
+                5.6,
+                5.5,
+                5.6
+              ],
+              "maxFrameMs": 5.7,
+              "openMs": 28.2,
               "searches": 9,
-              "medianSearchMs": 7.5,
-              "maxSearchMs": 31.6
+              "medianSearchMs": 8.8,
+              "maxSearchMs": 15.9
             },
             "events": {
               "consoleErrors": 0,
@@ -853,10 +1002,11 @@
         ],
         "passed": 7,
         "status": "PASS",
-        "finished": "2026-12-29T08:26:14.295Z"
+        "cleanupErrors": [],
+        "finished": "2026-12-29T14:18:17.717Z"
       }
     }
   ],
   "status": "PASS",
-  "finished": "2026-12-29T08:26:14.376Z"
+  "finished": "2026-12-29T14:18:17.739Z"
 }
