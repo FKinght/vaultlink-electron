@@ -442,7 +442,7 @@ index 53e962c..f89b330 100644
 +  onClosing(accept: () => void): () => void
  }
 diff --git a/src/renderer/note_editor.tsx b/src/renderer/note_editor.tsx
-index 617bf59..1a4ce3f 100644
+index 617bf59..b0f8aa2 100644
 --- a/src/renderer/note_editor.tsx
 +++ b/src/renderer/note_editor.tsx
 @@ -1,9 +1,9 @@
@@ -502,7 +502,17 @@ index 617bf59..1a4ce3f 100644
  
  function Overlay({ title, children, dismiss, kind }: React.PropsWithChildren<{
    title: string; dismiss?: () => void; kind: string
-@@ -89,22 +96,23 @@ function Overlay({ title, children, dismiss, kind }: React.PropsWithChildren<{
+@@ -76,8 +83,9 @@ function Overlay({ title, children, dismiss, kind }: React.PropsWithChildren<{
+   useLayoutEffect(() => {
+     const node = dialog.current!
+     node.showModal()
+     node.querySelector('input')?.select()
++    node.querySelector<HTMLButtonElement>('[data-preferred]')?.focus()
+     return () => node.close()
+   }, [])
+   return <dialog ref={dialog} aria-label={title} data-testid={kind} onCancel={e => {
+     e.preventDefault()
+@@ -89,22 +97,23 @@ function Overlay({ title, children, dismiss, kind }: React.PropsWithChildren<{
    </dialog>
  }
  
@@ -528,7 +538,7 @@ index 617bf59..1a4ce3f 100644
        if (e.ctrlKey || e.metaKey) {
          const key = e.key.toLowerCase()
          if (key === 's' && note) void send({ type: 'save', id: note.id })
-@@ -179,9 +187,9 @@ function Notebook() {
+@@ -179,9 +188,9 @@ function Notebook() {
              </div>
              <div className="page" ref={mainArea}>
                <div className="paper">
@@ -539,7 +549,7 @@ index 617bf59..1a4ce3f 100644
                    <textarea key={note.id} spellCheck={false} autoFocus data-testid="editor"
                      placeholder="写下正文，用 [[路径]] 链接笔记，用 #标签 归类…" aria-label="Markdown 正文"
                      value={body} onChange={e => input(note.id, e.target.value)} />
-@@ -201,10 +209,10 @@ function Notebook() {
+@@ -201,10 +210,10 @@ function Notebook() {
            {!inspector && <button className="action primary" onClick={() => show('create')}>新建笔记<ChevronRight size={14} /></button>}
          </div>}
        </div>
@@ -552,7 +562,7 @@ index 617bf59..1a4ce3f 100644
        {modal === 'open' ? <Libraries view={view} pick={library => {
          void send({ type: 'open', library }).then(ok => { if (ok) setModal(null) })
        }} /> : <form onSubmit={confirmName}>
-@@ -218,8 +226,30 @@ function Notebook() {
+@@ -218,8 +227,30 @@ function Notebook() {
          </div>
        </form>}
        {notice}
@@ -574,7 +584,7 @@ index 617bf59..1a4ce3f 100644
 +      <ul>{view.recovery.map(id => <li key={id}>{id}</li>)}</ul>
 +      <div className="buttons">
 +        <button className="action" data-testid="discard" onClick={() => void send({ type: 'discard' })}>放弃草稿</button>
-+        <button className="action primary" data-testid="restore"
++        <button className="action primary" data-testid="restore" data-preferred
 +          onClick={() => { setEdit(true); void send({ type: 'restore' }) }}>恢复草稿</button>
 +      </div>
 +      {notice}

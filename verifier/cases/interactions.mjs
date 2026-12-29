@@ -141,6 +141,8 @@ export async function closing({ root, launch, seed, metrics, shot }) {
   check(same(disk(root), fileMap(originals)), 'keep-draft', 'Keep draft committed the Markdown files')
   const recovered = await launch()
   check(await until(() => by(recovered.page, 'recovery-dialog').isVisible()), 'recovery', 'No recovery prompt after restart')
+  check(!await by(recovered.page, 'discard').evaluate(button => document.activeElement === button),
+    'recovery-default', 'The destructive discard option has initial keyboard focus')
   await shot(recovered.page, 'recovery')
   await by(recovered.page, 'restore').click()
   for (const id of [last, first]) {

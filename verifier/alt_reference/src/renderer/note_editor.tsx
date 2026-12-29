@@ -63,6 +63,7 @@ function Overlay({ title, children, dismiss, kind }: React.PropsWithChildren<{
     const node = dialog.current!
     node.showModal()
     node.querySelector('input')?.select()
+    node.querySelector<HTMLButtonElement>('[data-preferred]')?.focus()
     return () => node.close()
   }, [])
   return <dialog ref={dialog} aria-label={title} data-testid={kind} onCancel={e => {
@@ -223,7 +224,7 @@ function Notebook() {
       <ul>{view.recovery.map(id => <li key={id}>{id}</li>)}</ul>
       <div className="buttons">
         <button className="action" data-testid="discard" onClick={() => void send({ type: 'discard' })}>放弃草稿</button>
-        <button className="action primary" data-testid="restore"
+        <button className="action primary" data-testid="restore" data-preferred
           onClick={() => { setEdit(true); void send({ type: 'restore' }) }}>恢复草稿</button>
       </div>
       {notice}
